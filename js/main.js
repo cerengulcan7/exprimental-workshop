@@ -22,6 +22,7 @@ const environment=createArchitecturalScene(scene);
 const hud=new XRHUD(scene),gestures=new GestureEngine(),xrHands=new XRHandTracker();
 const locomotion=new Locomotion(rig,camera,{startX:0,startZ:8});
 let gestureState=gestures.snapshot,desktopHands=[],needsXRRecenter=false,xrStartAt=0,xrHandsWarningShown=false,lastFrameMs=0,lastDebugMs=0,fpsSmoothed=60,toastTimer=0;
+const floorProbe=new THREE.Vector3();
 const pressedKeys=new Set(),viewDirection=new THREE.Vector3();
 function toast(message,duration=7000){const el=$('toast');el.textContent=String(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true;},duration);}
 function onCameraStatus(message){$('support-text').textContent=message;buttons.start.disabled=desktop.active||desktop.starting||xrManager.session!==null;buttons.stop.disabled=!desktop.active&&!desktop.starting;}
@@ -35,7 +36,7 @@ const xrManager=new XRSessionManager(renderer,{
   camera.position.set(0,0,0);camera.rotation.set(0,0,0);
   locomotion.setLocalReferenceFallback(referenceType==='local');needsXRRecenter=true;
   xrStartAt=performance.now();xrHandsWarningShown=false;
-  buttons.vr.textContent='◉ EXIT VR';buttons.vr.disabled=false;buttons.start.disabled=true;buttons.stop.disabled=true;
+  buttons.vr.textContent='? EXIT VR';buttons.vr.disabled=false;buttons.start.disabled=true;buttons.stop.disabled=true;
   $('mode-dot').style.background='#79ffbf';$('mode-label').textContent='QUEST VR ACTIVE';
   if(referenceType==='local')toast('Using local tracking space. The floor offset is approximate; head motion remains 1:1.',9500);
   if(session.enabledFeatures&&!session.enabledFeatures.includes('hand-tracking')){toast('Hand-tracking permission is unavailable. Enable hand tracking in Quest settings.',11000);xrHandsWarningShown=true;}
@@ -44,13 +45,13 @@ const xrManager=new XRSessionManager(renderer,{
   hud.setVisible(false);xrHands.reset();gestures.reset();gestureState=gestures.snapshot;needsXRRecenter=false;
   locomotion.setLocalReferenceFallback(false);locomotion.reset();
   camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);camera.fov=72;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  buttons.vr.textContent='◉ ENTER VR';buttons.vr.disabled=false;buttons.start.disabled=false;buttons.stop.disabled=true;
+  buttons.vr.textContent='? ENTER VR';buttons.vr.disabled=false;buttons.start.disabled=false;buttons.stop.disabled=true;
   $('mode-dot').style.background='#93dcb7';$('mode-label').textContent='DESKTOP VIEW';
   $('support-text').textContent='VR session closed. Desktop mode ready.';
  },
  onError:error=>console.warn('WebXR setup:',error)
 });
-buttons.start.addEventListener('click',()=>{if(!xrManager.session)desktop.start();onCameraStatus('Starting camera / loading model…');});
+buttons.start.addEventListener('click',()=>{if(!xrManager.session)desktop.start();onCameraStatus('Starting camera / loading model');});
 buttons.stop.addEventListener('click',()=>desktop.stop('Camera stopped. W / A / D available.'));
 buttons.reset.addEventListener('click',()=>{
  if(xrManager.session){const pose=xrManager.getViewerPose(renderer.xr.getFrame());if(pose)locomotion.reset(pose);else needsXRRecenter=true;}
@@ -59,7 +60,7 @@ buttons.reset.addEventListener('click',()=>{
 });
 buttons.vr.addEventListener('click',()=>{
  if(xrManager.session){xrManager.exit().catch(e=>toast('Exit VR failed: '+e.message));return;}
- desktop.stop('Desktop camera stopped for VR.');buttons.vr.disabled=true;$('support-text').textContent='Requesting immersive VR session…';
+ desktop.stop('Desktop camera stopped for VR.');buttons.vr.disabled=true;$('support-text').textContent='Requesting immersive VR session';
  // XR requestSession must run during the original user click.
  xrManager.enter().catch(e=>{buttons.vr.disabled=false;$('support-text').textContent='Enter VR failed. Check Quest browser settings.';toast('WebXR: '+(e.message||e));});
 });
@@ -80,11 +81,11 @@ function desktopKeyboardAction(){if(pressedKeys.has('w')||pressedKeys.has('arrow
 function refreshDebug(now,metrics){
  if(now-lastDebugMs<165)return;lastDebugMs=now;
  const isXR=!!xrManager.session;status.xr.textContent=isXR?'IMMERSIVE VR':'Inactive';
- status.tracking.textContent=isXR?(xrHands.seenValidPose?gestureState.handCount+' hand(s) tracked':xrHands.seenHandSource?'Seeking joints':'Awaiting hands'):(desktop.active?desktopHands.length+' hand(s) tracked':desktop.starting?'Initializing…':'Off');
+ status.tracking.textContent=isXR?(xrHands.seenValidPose?gestureState.handCount+' hand(s) tracked':xrHands.seenHandSource?'Seeking joints':'Awaiting hands'):(desktop.active?desktopHands.length+' hand(s) tracked':desktop.starting?'Initializing':'Off');
  status.hand.textContent=gestureState.handLabel;status.pinch.textContent=gestureState.pinch;
  status.action.textContent=gestureState.action===ACTIONS.NONE?'STOPPED':gestureState.action.toUpperCase().replace('-',' ');
- status.walk.textContent=metrics.walk.toFixed(2)+' m/s';status.rotation.textContent=THREE.MathUtils.radToDeg(metrics.rotation).toFixed(1)+' °/s';
- status.fps.textContent=String(Math.round(fpsSmoothed));status.reference.textContent=isXR?xrManager.referenceType:'Desktop · 1.60 m';
+ status.walk.textContent=metrics.walk.toFixed(2)+' m/s';status.rotation.textContent=THREE.MathUtils.radToDeg(metrics.rotation).toFixed(1)+' �/s';
+ status.fps.textContent=String(Math.round(fpsSmoothed));status.reference.textContent=isXR?xrManager.referenceType:'Desktop � 1.60 m';
 }
 function animate(now,xrFrame){
  const dt=lastFrameMs?Math.min(.05,Math.max(0,(now-lastFrameMs)/1000)):0;lastFrameMs=now;
@@ -104,6 +105,9 @@ function animate(now,xrFrame){
  }
  if(!inXR){rig.updateMatrixWorld(true);camera.getWorldDirection(viewDirection);}
  const metrics=locomotion.update(action,dt,pose,inXR?null:viewDirection);
+ const head=pose?.transform?.position;
+ floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
+ rig.position.y=locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
  if(inXR&&pose)hud.update(pose,rig,action,gestureState.handCount);else hud.setVisible(false);
  refreshDebug(now,metrics);renderer.render(scene,camera);
 }
@@ -112,5 +116,5 @@ function resize(){if(!xrManager.session){camera.aspect=innerWidth/innerHeight;ca
 window.addEventListener('resize',resize);
 window.addEventListener('pagehide',()=>{desktop.stop();if(xrManager.session)xrManager.exit().catch(()=>{});hud.dispose();environment.dispose();renderer.dispose();});
 (async()=>{const ok=await xrManager.supported();buttons.vr.disabled=!ok;$('support-text').textContent=ok?'Immersive VR available. Enter VR in Quest Browser. Webcam works on desktop.':'Immersive VR unavailable here. Desktop webcam tracking is supported.';})();
-const params=new URLSearchParams(location.search),model=params.get('model');
+const params=new URLSearchParams(location.search),model=params.get('model')??'./assets/esas.glb';
 if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location.origin)throw new Error('Model must be hosted on same origin.');environment.loadArchitecturalModel(url.href,{units:params.get('units')==='miniature'?'miniature':'real'}).then(()=>toast('Model loaded.')).catch(e=>toast('Model failed: '+e.message));}catch(e){toast('Invalid model: '+e.message);}}
