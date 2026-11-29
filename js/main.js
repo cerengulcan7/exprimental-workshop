@@ -1,3 +1,4 @@
+import {connectScentPanel} from './scent-walls.js';
 import * as THREE from 'three';
 import {GestureEngine,ACTIONS} from './gestures.js';
 import {XRHandTracker} from './hand-tracking.js';
@@ -65,6 +66,7 @@ buttons.vr.addEventListener('click',()=>{
  xrManager.enter().catch(e=>{buttons.vr.disabled=false;$('support-text').textContent='Enter VR failed. Check Quest browser settings.';toast('WebXR: '+(e.message||e));});
 });
 for(const eventName of ['keydown','keyup'])window.addEventListener(eventName,event=>{
+ if(event.target instanceof HTMLInputElement)return;
  const key=event.key.toLowerCase();if(['arrowup','arrowleft','arrowright',' '].includes(key))event.preventDefault();
  if(eventName==='keydown')pressedKeys.add(key);else pressedKeys.delete(key);
 });
@@ -117,4 +119,8 @@ window.addEventListener('resize',resize);
 window.addEventListener('pagehide',()=>{desktop.stop();if(xrManager.session)xrManager.exit().catch(()=>{});hud.dispose();environment.dispose();renderer.dispose();});
 (async()=>{const ok=await xrManager.supported();buttons.vr.disabled=!ok;$('support-text').textContent=ok?'Immersive VR available. Enter VR in Quest Browser. Webcam works on desktop.':'Immersive VR unavailable here. Desktop webcam tracking is supported.';})();
 const params=new URLSearchParams(location.search),model=params.get('model')??'./assets/esas.glb';
-if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location.origin)throw new Error('Model must be hosted on same origin.');environment.loadArchitecturalModel(url.href,{units:params.get('units')==='miniature'?'miniature':'real'}).then(()=>toast('Model loaded.')).catch(e=>toast('Model failed: '+e.message));}catch(e){toast('Invalid model: '+e.message);}}
+if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location.origin)throw new Error('Model must be hosted on same origin.');environment.loadArchitecturalModel(url.href,{units:params.get('units')==='miniature'?'miniature':'real'}).then(root=>{
+  toast('Model loaded.');
+  if(url.pathname===new URL('./assets/esas.glb',document.baseURI).pathname)
+    connectScentPanel(root).catch(error=>toast(error.message));
+ }).catch(e=>toast('Model failed: '+e.message));}catch(e){toast('Invalid model: '+e.message);}}
