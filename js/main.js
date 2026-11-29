@@ -1,9 +1,9 @@
 import {connectScentPanel} from './scent-walls.js';
 import * as THREE from 'three';
 import {GestureEngine,ACTIONS} from './gestures.js';
-import {XRHandTracker} from './hand-tracking.js';
+import {XRHandTracker} from './hand-tracking.js?v=hands2';
 import {Locomotion} from './locomotion.js';
-import {DesktopHandTracker} from './desktop-hands.js';
+import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
 import {createArchitecturalScene} from './scene.js';
 import {XRHUD} from './xr-hud.js';
@@ -37,22 +37,22 @@ const xrManager=new XRSessionManager(renderer,{
   camera.position.set(0,0,0);camera.rotation.set(0,0,0);
   locomotion.setLocalReferenceFallback(referenceType==='local');needsXRRecenter=true;
   xrStartAt=performance.now();xrHandsWarningShown=false;
-  buttons.vr.textContent='? EXIT VR';buttons.vr.disabled=false;buttons.start.disabled=true;buttons.stop.disabled=true;
+  buttons.vr.textContent='◉ EXIT VR';buttons.vr.disabled=false;buttons.start.disabled=true;buttons.stop.disabled=true;
   $('mode-dot').style.background='#79ffbf';$('mode-label').textContent='QUEST VR ACTIVE';
   if(referenceType==='local')toast('Using local tracking space. The floor offset is approximate; head motion remains 1:1.',9500);
-  if(session.enabledFeatures&&!session.enabledFeatures.includes('hand-tracking')){toast('Hand-tracking permission is unavailable. Enable hand tracking in Quest settings.',11000);xrHandsWarningShown=true;}
+  if(session.enabledFeatures&&!Array.from(session.enabledFeatures).includes('hand-tracking')){toast('Hand-tracking permission is unavailable. Enable hand tracking in Quest settings.',11000);xrHandsWarningShown=true;}
  },
  onEnd:()=>{
   hud.setVisible(false);xrHands.reset();gestures.reset();gestureState=gestures.snapshot;needsXRRecenter=false;
   locomotion.setLocalReferenceFallback(false);locomotion.reset();
   camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);camera.fov=72;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  buttons.vr.textContent='? ENTER VR';buttons.vr.disabled=false;buttons.start.disabled=false;buttons.stop.disabled=true;
+  buttons.vr.textContent='◉ ENTER VR';buttons.vr.disabled=false;buttons.start.disabled=false;buttons.stop.disabled=true;
   $('mode-dot').style.background='#93dcb7';$('mode-label').textContent='DESKTOP VIEW';
   $('support-text').textContent='VR session closed. Desktop mode ready.';
  },
  onError:error=>console.warn('WebXR setup:',error)
 });
-buttons.start.addEventListener('click',()=>{if(!xrManager.session)desktop.start();onCameraStatus('Starting camera / loading model');});
+buttons.start.addEventListener('click',()=>{if(!xrManager.session)desktop.start();});
 buttons.stop.addEventListener('click',()=>desktop.stop('Camera stopped. W / A / D available.'));
 buttons.reset.addEventListener('click',()=>{
  if(xrManager.session){const pose=xrManager.getViewerPose(renderer.xr.getFrame());if(pose)locomotion.reset(pose);else needsXRRecenter=true;}
@@ -61,7 +61,7 @@ buttons.reset.addEventListener('click',()=>{
 });
 buttons.vr.addEventListener('click',()=>{
  if(xrManager.session){xrManager.exit().catch(e=>toast('Exit VR failed: '+e.message));return;}
- desktop.stop('Desktop camera stopped for VR.');buttons.vr.disabled=true;$('support-text').textContent='Requesting immersive VR session';
+ desktop.stop('Desktop camera stopped for VR.');buttons.vr.disabled=true;$('support-text').textContent='Requesting immersive VR session…';
  // XR requestSession must run during the original user click.
  xrManager.enter().catch(e=>{buttons.vr.disabled=false;$('support-text').textContent='Enter VR failed. Check Quest browser settings.';toast('WebXR: '+(e.message||e));});
 });
@@ -83,7 +83,7 @@ function desktopKeyboardAction(){if(pressedKeys.has('w')||pressedKeys.has('arrow
 function refreshDebug(now,metrics){
  if(now-lastDebugMs<165)return;lastDebugMs=now;
  const isXR=!!xrManager.session;status.xr.textContent=isXR?'IMMERSIVE VR':'Inactive';
- status.tracking.textContent=isXR?(xrHands.seenValidPose?gestureState.handCount+' hand(s) tracked':xrHands.seenHandSource?'Seeking joints':'Awaiting hands'):(desktop.active?desktopHands.length+' hand(s) tracked':desktop.starting?'Initializing':'Off');
+ status.tracking.textContent=isXR?(xrHands.seenValidPose?gestureState.handCount+' hand(s) tracked':xrHands.seenHandSource?'Seeking joints':'Awaiting hands'):(desktop.active?desktopHands.length+' hand(s) tracked':desktop.starting?'Initializing…':'Off');
  status.hand.textContent=gestureState.handLabel;status.pinch.textContent=gestureState.pinch;
  status.action.textContent=gestureState.action===ACTIONS.NONE?'STOPPED':gestureState.action.toUpperCase().replace('-',' ');
  status.walk.textContent=metrics.walk.toFixed(2)+' m/s';status.rotation.textContent=THREE.MathUtils.radToDeg(metrics.rotation).toFixed(1)+' �/s';

@@ -1,5 +1,5 @@
 /** WebXR native hand input; does not read controllers. */
-const JOINTS={thumb:'thumb-tip',index:'index-finger-tip',ring:'ring-finger-tip',pinky:'pinky-finger-tip',indexBase:'index-finger-metacarpal',pinkyBase:'pinky-finger-metacarpal'};
+const JOINTS={thumb:'thumb-tip',index:'index-finger-tip',ring:'ring-finger-tip',pinky:'pinky-finger-tip',indexBase:'index-finger-phalanx-proximal',pinkyBase:'pinky-finger-phalanx-proximal'};
 export class XRHandTracker{
  constructor(){this.reset();}
  reset(){this.seenHandSource=false;this.seenValidPose=false;}
@@ -11,7 +11,8 @@ export class XRHandTracker{
    this.seenHandSource=true;
    const joints={};let complete=true;
    for(const [name,jointName] of Object.entries(JOINTS)){
-    const space=source.hand.get(jointName);const pose=space?frame.getJointPose(space,referenceSpace):null;
+    const space=source.hand.get(jointName);let pose=null;
+    try{if(space)pose=frame.getJointPose(space,referenceSpace);}catch{ /* Tracking can pause when the headset loses focus. */ }
     if(!pose){complete=false;break;}
     const {x,y,z}=pose.transform.position;joints[name]={x,y,z};
    }

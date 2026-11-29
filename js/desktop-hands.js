@@ -1,5 +1,6 @@
 /** MediaPipe webcam detector with joint contract identical to XR. */
-const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22';
+const PACKAGE='@mediapipe/tasks-vision@0.10.22-rc.20250304';
+const LIBRARIES=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/'];
 const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const KEYS={thumb:4,index:8,ring:16,pinky:20,indexBase:5,pinkyBase:17};
 const CHAINS=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
@@ -15,18 +16,35 @@ export class DesktopHandTracker{
    const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
    if(this.generation!==token){stream.getTracks().forEach(t=>t.stop());return;}
    this.stream=stream;stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(this.generation===token)this.stop('Camera stream ended.');},{once:true}));
+   this.preview.hidden=false;this.video.muted=true;this.video.playsInline=true;
    this.video.srcObject=stream;await this.video.play();if(this.generation!==token)return;
    this.preview.hidden=false;this.canvas.width=this.video.videoWidth||640;this.canvas.height=this.video.videoHeight||480;
    this.onStatus('Loading MediaPipe…');
-   const {FilesetResolver,HandLandmarker}=await import(CDN+'/vision_bundle.mjs');
-   if(this.generation!==token)return;
-   const vision=await FilesetResolver.forVisionTasks(CDN+'/wasm');
-   if(this.generation!==token)return;
-   const opt={baseOptions:{modelAssetPath:MODEL,delegate:'GPU'},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.55,minHandPresenceConfidence:.55,minTrackingConfidence:.5};
-   try{this.landmarker=await HandLandmarker.createFromOptions(vision,opt);}catch(e){console.warn('GPU fallback',e);opt.baseOptions.delegate='CPU';this.landmarker=await HandLandmarker.createFromOptions(vision,opt);}
-   if(this.generation!==token){this.landmarker.close();this.landmarker=null;return;}
+   let detector, lastError;
+   for(const host of LIBRARIES){
+    if(this.generation!==token)return;
+    const base=host+PACKAGE;
+    try{
+     const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+     const vision=await FilesetResolver.forVisionTasks(base+'/wasm');
+     for(const delegate of ['GPU','CPU']){
+      if(this.generation!==token)return;
+      try{
+       detector=await HandLandmarker.createFromOptions(vision,{
+        baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:2,
+        minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5
+       });
+       break;
+      }catch(error){lastError=error;}
+     }
+     if(detector)break;
+    }catch(error){lastError=error;}
+   }
+   if(this.generation!==token){detector?.close();return;}
+   if(!detector)throw new Error('El algılama modeli yüklenemedi. '+(lastError?.message||''));
+   this.landmarker=detector;
    this.active=true;this.lastVideoTime=-1;this.lastResultMs=performance.now();this.onHands([]);this.onStatus('Camera on · show your hands');
-  }catch(e){if(this.generation===token){this.stop('Camera unavailable');this.onError(e);}}
+  }catch(e){if(this.generation===token){const message=({NotAllowedError:'Kamera izni gerekli. Tarayıcıda bu site için kameraya izin ver.',NotFoundError:'Bağlı bir kamera bulunamadı.',NotReadableError:'Kamera açılamadı. Kamerayı kullanan diğer uygulamayı kapat.'})[e.name]||e.message;this.stop(message);this.onError(new Error(message));}}
   finally{if(this.generation===token)this.starting=false;}
  }
  tick(nowMs){
@@ -40,7 +58,7 @@ export class DesktopHandTracker{
    const hands=(result.landmarks||[]).map((landmarks,i)=>{
     const wp=result.worldLandmarks?.[i];const useWorld=wp?.length===21;const src=useWorld?wp:landmarks;const joints={};
     for(const [key,j] of Object.entries(KEYS)){const v=src[j];joints[key]=useWorld?{x:v.x,y:v.y,z:v.z}:{x:v.x*this.canvas.width,y:v.y*this.canvas.height,z:(v.z??0)*this.canvas.width};}
-    const side=result.handednesses?.[i]?.[0]?.categoryName||('Hand '+i);
+    const side=(result.handedness??result.handednesses)?.[i]?.[0]?.categoryName||('Hand '+i);
     return {id:'mp-'+side.toLowerCase(),label:side+' (Webcam)',joints};
    });this.onHands(hands);
   }catch(e){this.onHands([]);this.stop('Tracking failed');this.onError(e);}
