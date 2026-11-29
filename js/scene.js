@@ -1,5 +1,30 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const scentColors = {
+ '04 - Chios Gum': 0xf1ae1c,
+ '05 - Rose': 0xe93b82,
+ '06 - Orange': 0xfc641b,
+ '07 - Laurel': 0x38ab72
+};
+function colorEsas(root) {
+ const anchors = ['04 - Chios Gum','06 - Orange','05 - Rose','07 - Laurel'].map(name => new THREE.Color(scentColors[name]));
+ root.traverse(node => {
+  if (!node.isMesh) return;
+  const m = node.material;
+  const petal = /^Esas - Lily (0[1-9]|1[0-2])$/.exec(m.name);
+  if (petal) {
+   const i = Number(petal[1]) - 1;
+   const k = Math.floor(i / 3);
+   m.color.copy(anchors[k]).lerp(anchors[(k+1)%4], (i%3)/3);
+   m.opacity = .92;
+  } else if (Object.hasOwn(scentColors,m.name)) {
+   m.color.setHex(scentColors[m.name]);
+   m.opacity = .83;
+  } else return;
+  m.emissive.copy(m.color);
+  m.emissiveIntensity = .09;
+ });
+}
 export function createArchitecturalScene(scene){
  const group=new THREE.Group();scene.add(group);
  const materials={floor:new THREE.MeshStandardMaterial({color:0xc2c3b9,roughness:.9}),wall:new THREE.MeshStandardMaterial({color:0xdad6c8,roughness:.9}),wood:new THREE.MeshStandardMaterial({color:0x9b6d49}),accent:new THREE.MeshStandardMaterial({color:0x398a7b}),glass:new THREE.MeshStandardMaterial({color:0xa0cde1,transparent:true,opacity:.32,metalness:.2})};
@@ -41,6 +66,7 @@ export function createArchitecturalScene(scene){
   const gltf=await loader.loadAsync(url);const root=gltf.scene;
   // Asset in real metres: keep 1:1 within XR metre scene. Miniature asset:
   // inverse its 1/70 authoring scale to get life-size visitor perspective.
+  if(root.getObjectByName('ground') && root.children.some(o=>o.material?.name==='Esas - Lily 01')) colorEsas(root);
   root.scale.setScalar(units==='miniature'?70:1);
   scene.add(root);root.updateMatrixWorld(true);terrain=root.getObjectByName('ground')||null;group.visible=false;loaded.push(root);return root;
  }
