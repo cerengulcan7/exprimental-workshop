@@ -1,12 +1,64 @@
 import * as THREE from 'three';
 
+import {outerRoutes} from './outer-routes.js';
+
+function addOuterRoutes(root,path) {
+  // Sampled on the site terrain, midway between each court's two outer wall traces.
+  const positions=[],indices=[];
+  for(const ring of outerRoutes){
+    const offset=positions.length/3, sections=ring.length/9;
+    positions.push(...ring);
+    for(let i=0;i<sections;i++)for(let j=0;j<2;j++){
+      const a=offset+i*3+j,b=offset+((i+1)%sections)*3+j;
+      indices.push(a,a+1,b,b,a+1,b+1);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const mesh=new THREE.Mesh(geometry,path.material.clone());
+  mesh.name='Outer court promenades';root.add(mesh);return mesh;
+}
+
+function createVine(root,base,material){
+  const group=new THREE.Group();group.position.y=base;root.add(group);
+  function point(u){
+    const a=u*Math.PI*2.7,r=Math.sin(u*Math.PI)*1.08;
+    return new THREE.Vector3(r*Math.cos(a),8*u,r*Math.sin(a));
+  }
+  function tube(points,radius,segments){
+    const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),segments,radius,8,false);
+    const mesh=new THREE.Mesh(geo,material);group.add(mesh);
+    return fraction=>{geo.setDrawRange(0,Math.round(segments*fraction)*8*6);};
+  }
+  const stem=tube(Array.from({length:41},(_,i)=>point(i/40)),.16,80);
+  const leafMat=new THREE.MeshStandardMaterial({color:0x748554,side:THREE.DoubleSide,roughness:.69});
+  const branches=Array.from({length:7},(_,i)=>{
+    const at=.12+i*.105,basePoint=point(at),a=i*2.4;
+    const dir=new THREE.Vector3(Math.cos(a),0,Math.sin(a));
+    const mid=basePoint.clone().addScaledVector(dir,.65);mid.y+=.55;
+    const tip=basePoint.clone().addScaledVector(dir,1.15);tip.y+=1.25;
+    const branch=tube([basePoint,mid,tip],.067,18);
+    const pos=[],idx=[];
+    for(let k=0;k<=12;k++){
+      const u=k/12,w=.43*Math.sin(Math.PI*u),h=.62*Math.sin(Math.PI*u)+.48*u;
+      pos.push(1.6*u,h,-w,1.6*u,h+.16*Math.sin(Math.PI*u),0,1.6*u,h,w);
+      if(k<12)for(let j=0;j<2;j++){const n=k*3+j;idx.push(n,n+3,n+1,n+1,n+3,n+4);}
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
+    const leaf=new THREE.Mesh(geo,leafMat);leaf.position.copy(tip);leaf.rotation.y=-a;group.add(leaf);
+    return g=>{branch(THREE.MathUtils.smoothstep(g,at,at+.15));const size=THREE.MathUtils.smoothstep(g,at+.09,at+.23);leaf.visible=size>.001;leaf.scale.setScalar(size);};
+  });
+  return g=>{group.visible=g>.001;stem(g);for(const update of branches)update(g);return point(g);};
+}
+
 function routeAtmosphere(path){
   const attention={value:0}, mist={value:0};
   const mat=path.material;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.routeSun=attention;
     shader.fragmentShader='uniform float routeSun;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',
-      '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= vec3(1.) + routeSun * vec3(4.6,3.72,2.83);\n reflectedLight.directSpecular *= 1.+2.*routeSun;');
+      '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= vec3(1.) + routeSun * vec3(27.6,18.4,10.2);\n reflectedLight.directSpecular *= 1.+12.*routeSun;');
   };
   mat.customProgramCacheKey=()=>'esas-route-sun';
   mat.needsUpdate=true;
@@ -17,13 +69,13 @@ function routeAtmosphere(path){
     const veil=new THREE.ShaderMaterial({
       uniforms:{mist,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
       vertexShader:`uniform float mist,level;varying vec2 site;
-        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.05+.52*mist);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.09+1.35*mist);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
       fragmentShader:`uniform float mist,level;varying vec2 site;
         float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
         void main(){float cloud=.65*noise(site*.31)+.35*noise(site*.83+level*.23);
-          gl_FragColor=vec4(.78,.82,.80,mist*(1.-.6*level)*smoothstep(.12,.83,cloud)*.39);
+          gl_FragColor=vec4(.78,.82,.80,1.-exp(-2.34*mist*(1.-.6*level)*(.22+.78*smoothstep(.12,.83,cloud))));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -86,21 +138,25 @@ export function createSignalEffects(root){
       flowers.push({blades,stem,crown,rise,size,central:false});
     });
   }
-  const atmosphere=path?routeAtmosphere(path):()=>{};
+  const routes=path?[routeAtmosphere(path),routeAtmosphere(addOuterRoutes(root,path))]:[];
+  const vine=petals.length?createVine(root,base,stemMaterial):null;
   const transform=new THREE.Matrix4();
   return state=>{
-    atmosphere(state);
+    for(const update of routes)update(state);
     const m=state?.[1]??0;
     const grow=THREE.MathUtils.smoothstep(m,0,.78);
     const open=THREE.MathUtils.smoothstep(m,.22,1);
+    const head=vine?.(grow);
     for(const flower of flowers){
       const height=(flower.central ? .05 : .32)+flower.rise*grow;
+      flower.stem.visible=!flower.central;
       flower.stem.scale.y=height;
       if(flower.crown)flower.crown.position.y=height-base*flower.size;
       for(const {mesh,tip,base:y,matrix} of flower.blades){
-        const fan=open*(flower.central?1.05:.77),vertical=1-open*.72,wide=1+open*(flower.central ? .92 : .58);
-        transform.set(wide,fan*tip.x,0,-y*fan*tip.x,0,vertical,0,y*(1-vertical)+(flower.central?height-.05:0),
-          0,fan*tip.y,wide,-y*fan*tip.y,0,0,0,1);
+        const amount=flower.central?THREE.MathUtils.smoothstep(m,.62,1):open;
+        const fan=amount*(flower.central?1.05:.77),vertical=1-amount*.72,wide=1+amount*(flower.central ? .92 : .58);
+        transform.set(wide,fan*tip.x,0,-y*fan*tip.x+(flower.central?head.x:0),0,vertical,0,y*(1-vertical)+(flower.central?head.y:0),
+          0,fan*tip.y,wide,-y*fan*tip.y+(flower.central?head.z:0),0,0,0,1);
         mesh.matrixAutoUpdate=false;mesh.matrix.multiplyMatrices(matrix,transform);mesh.matrixWorldNeedsUpdate=true;
       }
     }
