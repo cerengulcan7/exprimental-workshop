@@ -21,7 +21,7 @@
 .scent-controls{display:grid;grid-template-columns:auto minmax(60px,1fr) 3ch;align-items:center;gap:8px;margin-top:12px}
 .scent-controls input{width:100%;margin:0}.scent-controls output{text-align:right}
 @media(max-width:800px){#scent-panel{position:fixed;right:10px;top:64px;z-index:8;max-width:calc(100vw - 30px)}}
-</style></head>
+</style><link rel="stylesheet" href="./css/recording.css"></head>
 <body>
   <div id="scene" aria-label="3D architectural model viewer"></div>
   <div class="vignette" aria-hidden="true"></div>
@@ -79,7 +79,7 @@
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <footer class="footer"><span>HEAD TRACKING IS PRESERVED 1:1</span><span>01 MODEL UNIT = 1 METRE IN MINIATURE COORDINATES</span></footer>
-  <script type="module" src="./js/main.js?v=hands2"></script>
+  <details id="recording" lang="tr" hidden open><summary>Esas <span>/ Koku kaydı</span></summary><div class="record-tools"><select id="rec-range" aria-label="Kayıt aralığı"><option value="ours">Bizim koku · 60–90 sn</option><option value="all">Tüm oturum · 0–262 sn</option></select><button type="button" id="rec-play">Kaydı oynat</button><button type="button" id="rec-reset">Sıfırla</button><output id="rec-time"></output></div><div id="rec-values"></div><svg id="rec-chart" viewBox="0 0 600 52" preserveAspectRatio="none" role="img" aria-label="Dört EEG sinyalinin zaman grafiği, ölçek 0–100"></svg><input type="range" step="1" id="rec-seek" aria-label="Kayıtta saniye seç"><small id="rec-note"></small></details><footer class="footer"><span>HEAD TRACKING IS PRESERVED 1:1</span><span>01 MODEL UNIT = 1 METRE IN MINIATURE COORDINATES</span></footer>
+  <script type="module" src="./js/main.js?v=signals1"></script>
 </body>
 </html>

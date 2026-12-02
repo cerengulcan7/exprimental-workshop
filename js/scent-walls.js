@@ -23,7 +23,7 @@ export function prepareWalls(root, buffer) {
   }
   if (offset !== buffer.byteLength) throw new Error('Incomplete scent map.');
   return (scent, value) => {
-    const delta = Math.max(0, Math.min(100, value)) - initial[scent];
+    const delta = Math.max(0, Math.min(150, value)) - initial[scent];
     for (const [geometry, vertices] of changes[scent]) {
       const positions = geometry.attributes.position;
       for (const [vertex, height, rate] of vertices) positions.setY(vertex, height + delta * rate);
@@ -41,6 +41,13 @@ export async function connectScentPanel(root) {
   const apply = prepareWalls(root, await response.arrayBuffer());
   const panel = document.getElementById('scent-panel');
   const inputs = [...panel.querySelectorAll('input')];
+  let drive = 0;
+  const last = initial.slice();
+  function update(scent) {
+    const base = inputs[scent].valueAsNumber;
+    const target = Math.round(base * (1 + drive * .5));
+    if (target !== last[scent]) { apply(scent,target); last[scent]=target; }
+  }
   inputs.forEach((input, scent) => {
     const output = document.getElementById(input.id + '-value');
     input.value = initial[scent];
@@ -49,8 +56,9 @@ export async function connectScentPanel(root) {
     input.addEventListener('input', () => {
       output.value = input.value;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => apply(scent, input.valueAsNumber));
+      frame = requestAnimationFrame(() => update(scent));
     });
   });
   panel.hidden = false;
+  return value => { drive=value; inputs.forEach((_,scent)=>update(scent)); };
 }

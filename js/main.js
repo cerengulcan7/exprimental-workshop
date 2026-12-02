@@ -1,4 +1,6 @@
-import {connectScentPanel} from './scent-walls.js';
+import {connectScentPanel} from './scent-walls.js?v=signals1';
+import {connectRecording} from './recording.js';
+let tickRecording;
 import * as THREE from 'three';
 import {GestureEngine,ACTIONS} from './gestures.js';
 import {XRHandTracker} from './hand-tracking.js?v=hands2';
@@ -66,7 +68,7 @@ buttons.vr.addEventListener('click',()=>{
  xrManager.enter().catch(e=>{buttons.vr.disabled=false;$('support-text').textContent='Enter VR failed. Check Quest browser settings.';toast('WebXR: '+(e.message||e));});
 });
 for(const eventName of ['keydown','keyup'])window.addEventListener(eventName,event=>{
- if(event.target instanceof HTMLInputElement)return;
+ if(event.target instanceof HTMLInputElement || event.target.closest?.('#recording'))return;
  const key=event.key.toLowerCase();if(['arrowup','arrowleft','arrowright',' '].includes(key))event.preventDefault();
  if(eventName==='keydown')pressedKeys.add(key);else pressedKeys.delete(key);
 });
@@ -111,7 +113,7 @@ function animate(now,xrFrame){
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
  rig.position.y=locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
  if(inXR&&pose)hud.update(pose,rig,action,gestureState.handCount);else hud.setVisible(false);
- refreshDebug(now,metrics);renderer.render(scene,camera);
+ tickRecording?.(now);refreshDebug(now,metrics);renderer.render(scene,camera);
 }
 renderer.setAnimationLoop(animate);
 function resize(){if(!xrManager.session){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}}
@@ -122,5 +124,5 @@ const params=new URLSearchParams(location.search),model=params.get('model')??'./
 if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location.origin)throw new Error('Model must be hosted on same origin.');environment.loadArchitecturalModel(url.href,{units:params.get('units')==='miniature'?'miniature':'real'}).then(root=>{
   toast('Model loaded.');
   if(url.pathname===new URL('./assets/esas.glb',document.baseURI).pathname)
-    connectScentPanel(root).catch(error=>toast(error.message));
+    connectScentPanel(root).then(setDrive=>connectRecording(root,scene,setDrive)).then(tick=>{tickRecording=tick;}).catch(error=>toast(error.message));
  }).catch(e=>toast('Model failed: '+e.message));}catch(e){toast('Invalid model: '+e.message);}}
