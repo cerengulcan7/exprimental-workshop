@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export function createViews() {
   const nav = document.querySelector('#model-views');
   const section = document.querySelector('#section-depth');
+  const zoom=document.querySelector('#axon-zoom');
   const recording = document.querySelector('#recording');
   const camera = new THREE.OrthographicCamera();
   const bounds = new THREE.Box3();
@@ -32,7 +33,7 @@ export function createViews() {
           halfX = Math.max(halfX, Math.abs(corner.x));
           halfY = Math.max(halfY, Math.abs(corner.y));
         }
-    const units = 1.1 * Math.max(2*halfX / width, 2*halfY / (bottom-top));
+    const units = 1.1 / (mode==='axon' ? zoom.valueAsNumber/100 : 1) * Math.max(2*halfX / width, 2*halfY / (bottom-top));
     const middle = (top + bottom) / 2;
     camera.left = -width * units / 2;
     camera.right = -camera.left;
@@ -46,6 +47,7 @@ export function createViews() {
   function select(next) {
     mode = next;
     document.body.classList.toggle('drawing-view', mode !== 'walk');
+    zoom.parentElement.hidden=mode!=='axon';
     section.parentElement.hidden = mode !== 'section';
     nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===mode)));
     fit();
@@ -54,6 +56,7 @@ export function createViews() {
     const button=event.target.closest('button[data-view]');
     if(button)select(button.dataset.view);
   });
+  zoom.addEventListener('input',fit);
   section.addEventListener('input',fit);
   const observer = new ResizeObserver(fit);
   observer.observe(nav);

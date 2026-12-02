@@ -1,7 +1,8 @@
+import {createSignalEffects} from './signal-effects.js';
 const channels = [
   ['Attention', '#f4c67e', 'Yol ışığı'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
-  ['Calm', '#9ddbc1', 'Görüş derinliği'],
+  ['Calm', '#9ddbc1', 'Turkuaz halkaların yayılması'],
   ['Arousal', '#ffa27b', 'Duvar yüksekliği']
 ];
 
@@ -11,15 +12,14 @@ export async function connectRecording(root, scene, setDrive) {
   const rows = await response.json();
   const get = id => document.getElementById(id);
   const panel = get('recording'), seek = get('rec-seek'), chart = get('rec-chart');
-  const petals = [];
-  let path;
-  root.traverse(mesh => {
-    const name = mesh.material?.name ?? '';
-    if (name.startsWith('Esas - Lily')) petals.push({mesh, scale:mesh.scale.clone()});
-    if (name === '02 - Pale mineral paths') path = mesh.material;
+  const draw=createSignalEffects(root);
+  // Calibrate visual response against valid readings from the Esas scent interval.
+  const reference=rows.filter(r=>r[1] && r[0]>=60 && r[0]<90);
+  const limits=channels.map((_,i)=>{
+    const values=reference.map(r=>r[i+2]);
+    return [Math.min(...values), Math.max(...values)];
   });
-  const fog = scene.fog, density = fog.density;
-  const emission = path?.emissive.clone(), intensity = path?.emissiveIntensity;
+  let state=null;
   const labels = channels.map(([name,color,effect]) => {
     const label = document.createElement('span');
     label.style.color = color;
@@ -28,7 +28,6 @@ export async function connectRecording(root, scene, setDrive) {
     return label;
   });
   let start, end, second, running=false, active=false, origin=0, held=null;
-  let opening=1;
   const x = t => 600*(t-start)/(end-start);
   function graph() {
     const paths = channels.map(([,color],i) => {
@@ -55,22 +54,11 @@ export async function connectRecording(root, scene, setDrive) {
     seek.setAttribute('aria-valuetext',t+' saniye');
     labels.forEach((label,i)=>{label.textContent=channels[i][0]+' '+(row[1]?row[i+2].toFixed(1):'—');});
     get('rec-note').textContent=!row[1]?'Sinyal boşluğu · son geçerli sahne korunuyor.':
-      'Attention → yol ışığı · Meditation → lilyum · Calm → görüş · Arousal → duvarlar';
-    const [a,m,c,r]=held ? held.slice(2).map(v=>v/100) : [0,0,0,0];
-    setDrive(held ? Math.max(-1,Math.min(1,(r-.5)*4)) : 0);
-    opening=held ? .72+.65*m : 1;
-    fog.density=held ? density*(2.3-2*c) : density;
-    if(path){
-      if(held){path.emissive.setHex(0xf5c481);path.emissiveIntensity=a*a*1.6;}
-      else {path.emissive.copy(emission);path.emissiveIntensity=intensity;}
-    }
+      'Attention → ışık huzmeleri · Meditation → yapraklar · Calm → turkuaz halkalar · Arousal → duvarlar';
+    state=held ? limits.map(([lo,hi],i)=>Math.max(0,Math.min(1,(held[i+2]-lo)/Math.max(1,hi-lo)))) : null;
+    setDrive(state ? 2*state[3]-1 : 0);
   }
-  function pose(t) {
-    const breath=held ? .028*Math.sin(t*.9) : 0;
-    for(const {mesh,scale} of petals){
-      mesh.scale.set(scale.x*(opening+breath),scale.y*(2-opening-breath),scale.z*(opening+breath));
-    }
-  }
+  function pose(t){draw(state,t);}
   function playLabel(){get('rec-play').textContent=running?'Duraklat':active&&second<end?'Devam et':'Kaydı oynat';}
   function reset(){
     running=false;active=false;
