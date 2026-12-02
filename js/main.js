@@ -1,3 +1,4 @@
+import {createViews} from './views.js';
 import {connectScentPanel} from './scent-walls.js?v=signals1';
 import {connectRecording} from './recording.js';
 let tickRecording;
@@ -21,6 +22,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.7));renderer.setSize(i
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.28;
 renderer.xr.enabled=true;renderer.xr.setFoveation(1);renderer.xr.setFramebufferScaleFactor(.9);
 $('scene').appendChild(renderer.domElement);
+const views=createViews();
 const environment=createArchitecturalScene(scene);
 const hud=new XRHUD(scene),gestures=new GestureEngine(),xrHands=new XRHandTracker();
 const locomotion=new Locomotion(rig,camera,{startX:0,startZ:8});
@@ -35,6 +37,7 @@ const desktop=new DesktopHandTracker({video:$('camera-video'),canvas:$('landmark
 });
 const xrManager=new XRSessionManager(renderer,{
  onStart:({session,referenceType})=>{
+  views.walk();
   xrHands.reset();gestures.reset();gestureState=gestures.snapshot;desktopHands=[];
   camera.position.set(0,0,0);camera.rotation.set(0,0,0);
   locomotion.setLocalReferenceFallback(referenceType==='local');needsXRRecenter=true;
@@ -74,8 +77,8 @@ for(const eventName of ['keydown','keyup'])window.addEventListener(eventName,eve
 });
 window.addEventListener('blur',()=>{pressedKeys.clear();if(!xrManager.session&&!desktop.active)gestureState=gestures.reset();});
 let dragPointerId=null,dragX=0,dragY=0;
-renderer.domElement.addEventListener('pointerdown',e=>{if(xrManager.session||e.button!==0)return;dragPointerId=e.pointerId;dragX=e.clientX;dragY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
-renderer.domElement.addEventListener('pointermove',e=>{if(xrManager.session||dragPointerId!==e.pointerId)return;
+renderer.domElement.addEventListener('pointerdown',e=>{if(views.active||xrManager.session||e.button!==0)return;dragPointerId=e.pointerId;dragX=e.clientX;dragY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
+renderer.domElement.addEventListener('pointermove',e=>{if(views.active||xrManager.session||dragPointerId!==e.pointerId)return;
  const dx=e.clientX-dragX,dy=e.clientY-dragY;dragX=e.clientX;dragY=e.clientY;
  locomotion.yaw-=dx*.0032;rig.rotation.y=locomotion.yaw;
  camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-dy*.003,-1.3,1.3);
@@ -108,12 +111,12 @@ function animate(now,xrFrame){
   else{action=desktopKeyboardAction();if(!desktop.starting)gestureState=gestures.reset();}
  }
  if(!inXR){rig.updateMatrixWorld(true);camera.getWorldDirection(viewDirection);}
- const metrics=locomotion.update(action,dt,pose,inXR?null:viewDirection);
+ const metrics=locomotion.update(views.active ? ACTIONS.NONE : action,dt,pose,inXR?null:viewDirection);
  const head=pose?.transform?.position;
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
  rig.position.y=locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
  if(inXR&&pose)hud.update(pose,rig,action,gestureState.handCount);else hud.setVisible(false);
- tickRecording?.(now);refreshDebug(now,metrics);renderer.render(scene,camera);
+ tickRecording?.(now);refreshDebug(now,metrics);views.render(renderer,scene,camera);
 }
 renderer.setAnimationLoop(animate);
 function resize(){if(!xrManager.session){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}}
@@ -122,6 +125,7 @@ window.addEventListener('pagehide',()=>{desktop.stop();if(xrManager.session)xrMa
 (async()=>{const ok=await xrManager.supported();buttons.vr.disabled=!ok;$('support-text').textContent=ok?'Immersive VR available. Enter VR in Quest Browser. Webcam works on desktop.':'Immersive VR unavailable here. Desktop webcam tracking is supported.';})();
 const params=new URLSearchParams(location.search),model=params.get('model')??'./assets/esas.glb';
 if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location.origin)throw new Error('Model must be hosted on same origin.');environment.loadArchitecturalModel(url.href,{units:params.get('units')==='miniature'?'miniature':'real'}).then(root=>{
+  views.attach(root);
   toast('Model loaded.');
   if(url.pathname===new URL('./assets/esas.glb',document.baseURI).pathname)
     connectScentPanel(root).then(setDrive=>connectRecording(root,scene,setDrive)).then(tick=>{tickRecording=tick;}).catch(error=>toast(error.message));

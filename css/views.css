@@ -1,0 +1,5 @@
+#model-views{position:fixed;z-index:9;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);border-radius:14px;background:#16252cf5;color:#f4ede2;padding:5px;border:1px solid #758482;font:13px/1.3 system-ui;white-space:nowrap}
+#model-views button{cursor:pointer;font:inherit;border:0;border-radius:9px;color:inherit;background:transparent;padding:7px 10px}#model-views button[aria-pressed=true]{background:#e8d5ad;color:#19282b}
+#model-views label:not([hidden]){display:flex;align-items:center;gap:8px;padding:4px 10px}#section-depth{flex:1;accent-color:#e8d5ad}
+.drawing-view .ui,.drawing-view .vignette{visibility:hidden}
+@media(max-width:850px){#model-views{top:56px}#model-views button{padding:6px 8px}.drawing-view .topbar{visibility:hidden}.drawing-view #model-views{top:10px}}
