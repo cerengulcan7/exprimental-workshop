@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RectAreaLightUniformsLib} from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 import {outerRoutes} from './outer-routes.js';
 
@@ -54,17 +55,6 @@ function createVine(root,base,material){
 
 function routeAtmosphere(path){
   const attention={value:0}, mist={value:0};
-  const mat=path.material;
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.routeSun=attention;
-    // Apply the warm wash after exposure compression so sunlit stone retains its gold hue.
-    shader.fragmentShader='uniform float routeSun;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',`#include <tonemapping_fragment>
-      float stone=clamp(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722)),0.,1.);
-      vec3 honey=vec3(1.,.56,.095)*(.65+.35*stone);
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,honey,.20+.62*routeSun);`);
-  };
-  mat.customProgramCacheKey=()=>'esas-route-sun';
-  mat.needsUpdate=true;
   const haze=new THREE.Group();
   path.add(haze);
   const layers=12;
@@ -80,7 +70,7 @@ function routeAtmosphere(path){
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
         void main(){float cloud=.92+.08*noise(site*.08);
           float density=.19*mist*(1.-smoothstep(.38,1.,level))*cloud;
-          vec3 vapor=mix(vec3(.84,.83,.77),vec3(1.,.69,.24),.22+.56*routeSun);
+          vec3 vapor=mix(vec3(.84,.83,.77),vec3(.95,.86,.72),.18*routeSun);
           gl_FragColor=vec4(vapor,1.-exp(-density));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -93,6 +83,57 @@ function routeAtmosphere(path){
     attention.value=state?.[0]??0;
     mist.value=state ? (1-state[2])**1.35 : 0;
     haze.visible=mist.value>.003;
+  };
+}
+
+function createCourtLighting(root) {
+  RectAreaLightUniformsLib.init();
+  const lamps=[];
+  // Pair each broad emitter with a depth camera. Three's stock area lights have no shadow map.
+  for(const [x,z] of [[-24,15],[-20,-17],[23,-16],[25,14]]){
+    const target=new THREE.Object3D();
+    target.position.set(x,4,z);
+    const lamp=new THREE.RectAreaLight(0xffdbab,3,12,8);
+    lamp.position.set(x-6,20,z+7);
+    lamp.lookAt(target.position);
+    const depth=new THREE.SpotLight(0xffffff,0,72,Math.PI*.40,1);
+    depth.position.copy(lamp.position);
+    depth.target=target;
+    depth.castShadow=true;
+    depth.shadow.mapSize.set(512,512);
+    depth.shadow.bias=-.00055;
+    depth.shadow.normalBias=.075;
+    depth.shadow.camera.near=.6;
+    root.add(target,lamp,depth);
+    lamps.push(lamp);
+  }
+  const chunk=THREE.ShaderChunk.lights_fragment_begin.replace(
+    'rectAreaLight = rectAreaLights[ i ];',
+    `rectAreaLight = rectAreaLights[ i ];
+    #if defined(USE_SHADOWMAP) && NUM_SPOT_LIGHT_SHADOWS == 4 && NUM_RECT_AREA_LIGHTS == 4
+      if(receiveShadow){
+        SpotLightShadow s = spotLightShadows[ i ];
+        rectAreaLight.color *= getShadow(spotShadowMap[ i ],s.shadowMapSize,s.shadowIntensity,s.shadowBias,s.shadowRadius,vSpotLightCoord[ i ]);
+      }
+    #endif`
+  );
+  const materials=new Set();
+  root.traverse(mesh=>{
+    if(!mesh.isMesh || !mesh.material.isMeshStandardMaterial)return;
+    mesh.receiveShadow=true;
+    mesh.castShadow=!['ground','02 - Pale mineral paths'].includes(mesh.material.name) && mesh.name!=='Outer court promenades';
+    materials.add(mesh.material);
+  });
+  for(const mat of materials){
+    mat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',chunk);
+    };
+    mat.customProgramCacheKey=()=>'esas-court-light';
+    mat.needsUpdate=true;
+  }
+  return state=>{
+    const a=state?.[0]??0;
+    for(const lamp of lamps)lamp.intensity=3+34*a;
   };
 }
 
@@ -146,8 +187,10 @@ export function createSignalEffects(root){
   }
   const routes=path?[routeAtmosphere(path),routeAtmosphere(addOuterRoutes(root,path))]:[];
   const vine=petals.length?createVine(root,base,stemMaterial):null;
+  const lighting=createCourtLighting(root);
   const transform=new THREE.Matrix4();
   return state=>{
+    lighting(state);
     for(const update of routes)update(state);
     const m=state?.[1]??0;
     const grow=THREE.MathUtils.smoothstep(m,0,.78);

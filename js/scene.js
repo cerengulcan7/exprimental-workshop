@@ -21,9 +21,15 @@ export function createArchitecturalScene(scene){
  for(let i=0;i<3;i++){box(1,.1,1,-4+i*3,.05,7,materials.accent);}
  const door=box(1.7,2.1,.045,0,1.05,-10,materials.glass);door.name='Sample Door';
  const axes=new THREE.AxesHelper(2);axes.position.set(0,.02,0);group.add(axes);
- const sky=new THREE.HemisphereLight(0xfff3e6,0x685c77,1.8);
- const sun=new THREE.DirectionalLight(0xffead0,2.1);
- sun.position.set(25,45,12);
+ const sky=new THREE.HemisphereLight(0xfff3e6,0x685c77,.95);
+ const sun=new THREE.DirectionalLight(0xffead0,1.55);
+ sun.position.set(40,66,30);
+ sun.castShadow=true;
+ Object.assign(sun.shadow.camera,{left:-70,right:70,top:62,bottom:-62,near:1,far:175});
+ sun.shadow.camera.updateProjectionMatrix();
+ sun.shadow.mapSize.set(1024,1024);
+ sun.shadow.normalBias=.07;
+ sun.shadow.bias=-.00035;
  scene.add(sky,sun);
  const probe=new THREE.Raycaster();
  let terrain=null,lastX=Infinity,lastZ=Infinity,height=0;
