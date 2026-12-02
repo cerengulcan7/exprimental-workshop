@@ -1,8 +1,8 @@
-import {createSignalEffects} from './signal-effects.js';
+import {createSignalEffects} from './signal-effects.js?v=wash1';
 const channels = [
   ['Attention', '#f4c67e', 'Yol ışığı'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
-  ['Calm', '#9ddbc1', 'Turkuaz halkaların yayılması'],
+  ['Calm', '#9ddbc1', 'Yüzeylerde serin dalgalar'],
   ['Arousal', '#ffa27b', 'Duvar yüksekliği']
 ];
 
@@ -19,7 +19,9 @@ export async function connectRecording(root, scene, setDrive) {
     const values=reference.map(r=>r[i+2]);
     return [Math.min(...values), Math.max(...values)];
   });
-  let state=null;
+  const signals=rows.map(row=>row[1] ? limits.map(([lo,hi],i)=>Math.max(0,Math.min(1,(row[i+2]-lo)/Math.max(1,hi-lo)))) : null);
+  let state=null, visual=null, playhead=0;
+  const mixed=[0,0,0,0];
   const labels = channels.map(([name,color,effect]) => {
     const label = document.createElement('span');
     label.style.color = color;
@@ -54,11 +56,22 @@ export async function connectRecording(root, scene, setDrive) {
     seek.setAttribute('aria-valuetext',t+' saniye');
     labels.forEach((label,i)=>{label.textContent=channels[i][0]+' '+(row[1]?row[i+2].toFixed(1):'—');});
     get('rec-note').textContent=!row[1]?'Sinyal boşluğu · son geçerli sahne korunuyor.':
-      'Attention → ışık huzmeleri · Meditation → yapraklar · Calm → turkuaz halkalar · Arousal → duvarlar';
-    state=held ? limits.map(([lo,hi],i)=>Math.max(0,Math.min(1,(held[i+2]-lo)/Math.max(1,hi-lo)))) : null;
-    setDrive(state ? 2*state[3]-1 : 0);
+      'Attention → yollarda sıcak ışık · Meditation → yapraklar · Calm → serin dalgalar · Arousal → duvarlar';
+    state=held ? signals[k] : null;
   }
-  function pose(t){draw(state,t);}
+  function pose(t){
+    playhead=t;
+    visual=state;
+    const next=second<end && rows[second][1] && signals[second+1];
+    if(state && next){
+      const fraction=t-second;
+      const blend=fraction*fraction*(3-2*fraction);
+      for(let i=0;i<4;i++)mixed[i]=state[i]+(next[i]-state[i])*blend;
+      visual=mixed;
+    }
+    setDrive(visual ? 2*visual[3]-1 : 0);
+    draw(visual,performance.now()/1000);
+  }
   function playLabel(){get('rec-play').textContent=running?'Duraklat':active&&second<end?'Devam et':'Kaydı oynat';}
   function reset(){
     running=false;active=false;
@@ -74,7 +87,7 @@ export async function connectRecording(root, scene, setDrive) {
   get('rec-reset').onclick=reset;
   get('rec-play').onclick=()=>{
     if(running)running=false;
-    else{running=true;jump(second>=end?start:second);}
+    else{running=true;if(!active||second>=end)jump(second>=end?start:second);else origin=performance.now()-1000*playhead;}
     playLabel();
   };
   seek.oninput=()=>jump(Number(seek.value));
@@ -84,7 +97,7 @@ export async function connectRecording(root, scene, setDrive) {
   };
   reset();panel.hidden=false;
   return ()=>{
-    if(!running)return;
+    if(!running){draw(visual,performance.now()/1000);return;}
     const t=Math.min(end,(performance.now()-origin)/1000);
     if(Math.floor(t)!==second)show(Math.floor(t));
     pose(t);

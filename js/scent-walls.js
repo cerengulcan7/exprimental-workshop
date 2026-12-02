@@ -1,3 +1,4 @@
+import {BufferAttribute} from 'three';
 const initial = [57, 95, 90, 26];
 
 export function prepareWalls(root, buffer) {
@@ -6,32 +7,31 @@ export function prepareWalls(root, buffer) {
   const groups = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)));
   const meshes = new Map();
   root.traverse(node => { if (node.isMesh) meshes.set(node.material.name, node); });
-  const changes = initial.map(() => new Map());
+  const animated = [];
   let offset = 4 + length;
   for (const [name, count, entries] of groups) {
-    const geometry = meshes.get(name)?.geometry;
+    const mesh=meshes.get(name);
+    const geometry=mesh?.geometry;
     const positions = geometry?.attributes.position;
     if (positions?.count !== count) throw new Error('Scent map does not match the model.');
+    const targets=initial.map(()=>new Float32Array(count*3));
     for (let i = 0; i < entries; i++, offset += 7) {
       const vertex = view.getUint32(offset, true);
       const scent = view.getUint8(offset + 4);
       const metresPerUnit = view.getUint16(offset + 5, true) / 100000;
       if (vertex >= count || scent >= initial.length) throw new Error('Invalid scent map.');
-      if (!changes[scent].has(geometry)) changes[scent].set(geometry, []);
-      changes[scent].get(geometry).push([vertex, positions.getY(vertex), metresPerUnit]);
+      targets[scent][vertex*3+1]=metresPerUnit*100;
     }
+    geometry.morphTargetsRelative=true;
+    geometry.morphAttributes.position=targets.map(data=>new BufferAttribute(data,3));
+    mesh.updateMorphTargets();
+    mesh.frustumCulled=false;
+    animated.push(mesh);
   }
   if (offset !== buffer.byteLength) throw new Error('Incomplete scent map.');
   return (scent, value) => {
     const delta = Math.max(0, Math.min(150, value)) - initial[scent];
-    for (const [geometry, vertices] of changes[scent]) {
-      const positions = geometry.attributes.position;
-      for (const [vertex, height, rate] of vertices) positions.setY(vertex, height + delta * rate);
-      positions.needsUpdate = true;
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
-      geometry.computeBoundingBox();
-    }
+    for(const mesh of animated) mesh.morphTargetInfluences[scent]=delta/100;
   };
 }
 
@@ -45,7 +45,7 @@ export async function connectScentPanel(root) {
   const last = initial.slice();
   function update(scent) {
     const base = inputs[scent].valueAsNumber;
-    const target = Math.round(base * (1 + drive * .5));
+    const target = base * (1 + drive * .5);
     if (target !== last[scent]) { apply(scent,target); last[scent]=target; }
   }
   inputs.forEach((input, scent) => {
