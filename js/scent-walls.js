@@ -30,7 +30,7 @@ export function prepareWalls(root, buffer) {
   }
   if (offset !== buffer.byteLength) throw new Error('Incomplete scent map.');
   return (scent, value) => {
-    const delta = Math.max(0, Math.min(150, value)) - initial[scent];
+    const delta = Math.max(0, Math.min(160, value)) - initial[scent];
     for(const mesh of animated) mesh.morphTargetInfluences[scent]=delta/100;
   };
 }
@@ -45,7 +45,7 @@ export async function connectScentPanel(root) {
   const last = initial.slice();
   function update(scent) {
     const base = inputs[scent].valueAsNumber;
-    const target = base * (1 + drive * .5);
+    const target = base * (1 + drive * (drive > 0 ? .60 : .50));
     if (target !== last[scent]) { apply(scent,target); last[scent]=target; }
   }
   inputs.forEach((input, scent) => {

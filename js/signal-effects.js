@@ -57,25 +57,31 @@ function routeAtmosphere(path){
   const mat=path.material;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.routeSun=attention;
-    shader.fragmentShader='uniform float routeSun;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',
-      '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= vec3(1.) + routeSun * vec3(27.6,18.4,10.2);\n reflectedLight.directSpecular *= 1.+12.*routeSun;');
+    // Apply the warm wash after exposure compression so sunlit stone retains its gold hue.
+    shader.fragmentShader='uniform float routeSun;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',`#include <tonemapping_fragment>
+      float stone=clamp(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722)),0.,1.);
+      vec3 honey=vec3(1.,.56,.095)*(.65+.35*stone);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,honey,.20+.62*routeSun);`);
   };
   mat.customProgramCacheKey=()=>'esas-route-sun';
   mat.needsUpdate=true;
   const haze=new THREE.Group();
   path.add(haze);
-  for(let i=0;i<5;i++){
-    const level=(i+.5)/5;
+  const layers=12;
+  for(let i=0;i<layers;i++){
+    const level=(i+.5)/layers;
     const veil=new THREE.ShaderMaterial({
-      uniforms:{mist,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+      uniforms:{mist,routeSun:attention,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
       vertexShader:`uniform float mist,level;varying vec2 site;
-        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.09+1.35*mist);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-      fragmentShader:`uniform float mist,level;varying vec2 site;
+        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+3.4*mist);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+      fragmentShader:`uniform float mist,level,routeSun;varying vec2 site;
         float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-        void main(){float cloud=.65*noise(site*.31)+.35*noise(site*.83+level*.23);
-          gl_FragColor=vec4(.78,.82,.80,1.-exp(-2.34*mist*(1.-.6*level)*(.22+.78*smoothstep(.12,.83,cloud))));
+        void main(){float cloud=.92+.08*noise(site*.08);
+          float density=.19*mist*(1.-smoothstep(.38,1.,level))*cloud;
+          vec3 vapor=mix(vec3(.84,.83,.77),vec3(1.,.69,.24),.22+.56*routeSun);
+          gl_FragColor=vec4(vapor,1.-exp(-density));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`

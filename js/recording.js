@@ -1,4 +1,4 @@
-import {createSignalEffects} from './signal-effects.js?v=vine1';
+import {createSignalEffects} from './signal-effects.js?v=honey1';
 const channels = [
   ['Attention', '#f4c67e', 'Yol ışığı'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
