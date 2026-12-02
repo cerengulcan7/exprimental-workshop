@@ -1,4 +1,4 @@
-# SCALE / 70 — WebXR Hand-Tracked Architectural Navigation
+# LUMIND — WebXR Hand-Tracked Architectural Navigation
 
 A no-build, no-backend, statically hosted project for **Meta Quest 3 Browser** (native WebXR hand tracking) and **desktop browsers** (MediaPipe Hand Landmarker with webcam). The same pure JavaScript gesture engine handles both modes.
 
