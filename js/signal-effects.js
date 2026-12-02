@@ -53,24 +53,47 @@ function createVine(root,base,material){
   return g=>{group.visible=g>.001;stem(g);for(const update of branches)update(g);return point(g);};
 }
 
+function routeMask(geometry){
+  geometry.computeBoundingBox();
+  const box=geometry.boundingBox, size=512;
+  const bounds=new THREE.Vector4(box.min.x-2,box.min.z-2,box.max.x-box.min.x+4,box.max.z-box.min.z+4);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d'),p=geometry.attributes.position,idx=geometry.index;
+  ctx.fillStyle='black';ctx.fillRect(0,0,size,size);
+  ctx.fillStyle='white';ctx.beginPath();
+  for(let i=0;i<(idx?.count??p.count);i+=3){
+    const tri=[0,1,2].map(j=>{
+      const k=idx?idx.getX(i+j):i+j;
+      return [(p.getX(k)-bounds.x)*size/bounds.z,(p.getZ(k)-bounds.y)*size/bounds.w];
+    });
+    if((tri[1][0]-tri[0][0])*(tri[2][1]-tri[0][1])<(tri[1][1]-tri[0][1])*(tri[2][0]-tri[0][0]))tri.reverse();
+    ctx.moveTo(...tri[0]);ctx.lineTo(...tri[1]);ctx.lineTo(...tri[2]);ctx.closePath();
+  }
+  ctx.fill();
+  const soft=document.createElement('canvas');soft.width=soft.height=size;
+  const out=soft.getContext('2d');out.filter='blur(2px)';out.drawImage(canvas,0,0);
+  const texture=new THREE.CanvasTexture(soft);texture.flipY=false;
+  return {texture,bounds};
+}
+
 function routeAtmosphere(path){
+  const mask=routeMask(path.geometry);
   const attention={value:0}, mist={value:0};
   const haze=new THREE.Group();
   path.add(haze);
-  const layers=12;
+  const layers=24;
   for(let i=0;i<layers;i++){
     const level=(i+.5)/layers;
     const veil=new THREE.ShaderMaterial({
-      uniforms:{mist,routeSun:attention,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      vertexShader:`uniform float mist,level;varying vec2 site;
-        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+3.4*mist);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-      fragmentShader:`uniform float mist,level,routeSun;varying vec2 site;
-        float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-        float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-        void main(){float cloud=.92+.08*noise(site*.08);
-          float density=.19*mist*(1.-smoothstep(.38,1.,level))*cloud;
-          vec3 vapor=mix(vec3(.84,.83,.77),vec3(.95,.86,.72),.18*routeSun);
+      uniforms:{maskTex:{value:mask.texture},bounds:{value:mask.bounds},mist,routeSun:attention,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+      vertexShader:`uniform float mist,level;varying vec2 site;varying float viewSlope;
+        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+3.4*mist);vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
+      fragmentShader:`uniform float mist,level,routeSun;uniform sampler2D maskTex;uniform vec4 bounds;varying vec2 site;varying float viewSlope;
+        void main(){
+          float edge=smoothstep(.46,.96,texture2D(maskTex,(site-bounds.xy)/bounds.zw).r);
+          float falloff=exp(-1.6*level)*(1.-smoothstep(.72,1.,level));
+          float density=.092*mist*falloff*edge/max(.50,viewSlope);
+          vec3 vapor=mix(vec3(.75,.78,.77),vec3(.91,.86,.70),.12*routeSun);
           gl_FragColor=vec4(vapor,1.-exp(-density));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -90,11 +113,16 @@ function createCourtLighting(root) {
   RectAreaLightUniformsLib.init();
   const lamps=[];
   // Pair each broad emitter with a depth camera. Three's stock area lights have no shadow map.
-  for(const [x,z] of [[-24,15],[-20,-17],[23,-16],[25,14]]){
+  const centers=[[-24,15],[-20,-17],[23,-16],[25,14]];
+  for(const [i,[x,z]] of centers.entries()){
+    // Use surveyed outer-walk vertices so each source follows its own court's ground height.
+    const ring=outerRoutes[i], k=(18+i*25)*9;
+    const foot=new THREE.Vector3(ring[k],ring[k+1],ring[k+2]);
+    const inward=new THREE.Vector3(x-foot.x,0,z-foot.z).normalize();
     const target=new THREE.Object3D();
-    target.position.set(x,4,z);
-    const lamp=new THREE.RectAreaLight(0xffdbab,3,12,8);
-    lamp.position.set(x-6,20,z+7);
+    target.position.copy(foot).addScaledVector(inward,5.4);target.position.y+=.05;
+    const lamp=new THREE.RectAreaLight(0xffce47,5,5.6,.85);
+    lamp.position.copy(foot);lamp.position.y+=1.1;
     lamp.lookAt(target.position);
     const depth=new THREE.SpotLight(0xffffff,0,72,Math.PI*.40,1);
     depth.position.copy(lamp.position);
@@ -133,7 +161,7 @@ function createCourtLighting(root) {
   }
   return state=>{
     const a=state?.[0]??0;
-    for(const lamp of lamps)lamp.intensity=3+34*a;
+    for(const lamp of lamps)lamp.intensity=5+54*a;
   };
 }
 
