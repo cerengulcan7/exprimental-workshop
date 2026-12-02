@@ -1,6 +1,6 @@
-import {createViews} from './views.js?v=bloom2';
+import {createViews} from './views.js?v=clear1';
 import {connectScentPanel} from './scent-walls.js?v=wash1';
-import {connectRecording} from './recording.js?v=wash1';
+import {connectRecording} from './recording.js?v=clear1';
 let tickRecording;
 import * as THREE from 'three';
 import {GestureEngine,ACTIONS} from './gestures.js';
@@ -13,7 +13,7 @@ import {XRHUD} from './xr-hud.js';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
 const buttons={vr:$('enter-vr'),start:$('start-camera'),stop:$('stop-camera'),reset:$('reset-position')};
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x7f9198);scene.fog=new THREE.FogExp2(0x9cadb0,.014);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x7f9198);
 const camera=new THREE.PerspectiveCamera(72,window.innerWidth/window.innerHeight,.025,200);
 camera.position.set(0,1.6,0);
 const rig=new THREE.Group();rig.name='WorldScaleXRLocomotionRig';rig.add(camera);scene.add(rig);

@@ -1,8 +1,8 @@
-import {createSignalEffects} from './signal-effects.js?v=wash1';
+import {createSignalEffects} from './signal-effects.js?v=clear1';
 const channels = [
   ['Attention', '#f4c67e', 'Yol ışığı'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
-  ['Calm', '#9ddbc1', 'Yüzeylerde serin dalgalar'],
+  ['Calm', '#9ddbc1', 'Kayıttaki sakinlik değeri'],
   ['Arousal', '#ffa27b', 'Duvar yüksekliği']
 ];
 
@@ -56,7 +56,7 @@ export async function connectRecording(root, scene, setDrive) {
     seek.setAttribute('aria-valuetext',t+' saniye');
     labels.forEach((label,i)=>{label.textContent=channels[i][0]+' '+(row[1]?row[i+2].toFixed(1):'—');});
     get('rec-note').textContent=!row[1]?'Sinyal boşluğu · son geçerli sahne korunuyor.':
-      'Attention → yollarda sıcak ışık · Meditation → yapraklar · Calm → serin dalgalar · Arousal → duvarlar';
+      'Attention → yollarda sıcak ışık · Meditation → yapraklar · Arousal → duvarlar';
     state=held ? signals[k] : null;
   }
   function pose(t){
@@ -70,7 +70,7 @@ export async function connectRecording(root, scene, setDrive) {
       visual=mixed;
     }
     setDrive(visual ? 2*visual[3]-1 : 0);
-    draw(visual,performance.now()/1000);
+    draw(visual);
   }
   function playLabel(){get('rec-play').textContent=running?'Duraklat':active&&second<end?'Devam et':'Kaydı oynat';}
   function reset(){
@@ -97,7 +97,7 @@ export async function connectRecording(root, scene, setDrive) {
   };
   reset();panel.hidden=false;
   return ()=>{
-    if(!running){draw(visual,performance.now()/1000);return;}
+    if(!running)return;
     const t=Math.min(end,(performance.now()-origin)/1000);
     if(Math.floor(t)!==second)show(Math.floor(t));
     pose(t);

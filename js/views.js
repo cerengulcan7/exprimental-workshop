@@ -75,9 +75,7 @@ export function createViews() {
     get active(){return mode!=='walk';},
     render(renderer,scene,walkCamera) {
       if(mode==='walk'){renderer.render(scene,walkCamera);return;}
-      const density=scene.fog.density;
-      scene.fog.density=density*.1;
-      try {renderer.render(scene,camera);} finally {scene.fog.density=density;}
+      renderer.render(scene,camera);
     }
   };
 }
