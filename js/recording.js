@@ -1,4 +1,4 @@
-import {createSignalEffects} from './signal-effects.js?v=solar1';
+import {createSignalEffects} from './signal-effects.js?v=dusk2';
 const channels = [
   ['Attention', '#f4c67e', 'Güneş yüksekliği'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
@@ -20,6 +20,13 @@ export async function connectRecording(root, setDaylight, setDrive) {
     return [Math.min(...values), Math.max(...values)];
   });
   const signals=rows.map(row=>row[1] ? limits.map(([lo,hi],i)=>Math.max(0,Math.min(1,(row[i+2]-lo)/Math.max(1,hi-lo)))) : null);
+  // Smooth only the fog response in recording time. The chart shows the original readings.
+  let calm=null;
+  for(const sample of signals){
+    if(!sample){calm=null;continue;}
+    calm=calm===null ? sample[2] : calm+.30*(sample[2]-calm);
+    sample[2]=calm;
+  }
   let state=null, visual=null, playhead=0;
   const mixed=[0,0,0,0];
   const labels = channels.map(([name,color,effect]) => {

@@ -87,13 +87,13 @@ function routeAtmosphere(path){
       blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
       uniforms:{maskTex:{value:mask.texture},bounds:{value:mask.bounds},mist,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
       vertexShader:`uniform float mist,level;varying vec2 site;varying float viewSlope;
-        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+3.4*mist);vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
+        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.18+2.20*mist);vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
       fragmentShader:`uniform float mist,level;uniform sampler2D maskTex;uniform vec4 bounds;varying vec2 site;varying float viewSlope;
         void main(){
           float edge=smoothstep(.46,.96,texture2D(maskTex,(site-bounds.xy)/bounds.zw).r);
           float falloff=exp(-1.6*level)*(1.-smoothstep(.72,1.,level));
-          float column=falloff*edge/max(.50,viewSlope);
-          float fogAlpha=1.-exp(-.092*mist*column);
+          float column=falloff*edge/max(.65,viewSlope);
+          float fogAlpha=1.-exp(-.050*mist*column);
           vec3 vapor=vec3(.75,.78,.77);
           gl_FragColor=vec4(vapor,1.);
           #include <tonemapping_fragment>
