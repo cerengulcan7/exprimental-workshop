@@ -1,6 +1,6 @@
 import {createViews} from './views.js?v=clear1';
 import {connectScentPanel} from './scent-walls.js?v=courts1';
-import {connectRecording} from './recording.js?v=amber2';
+import {connectRecording} from './recording.js?v=glow1';
 let tickRecording;
 import * as THREE from 'three';
 import {GestureEngine,ACTIONS} from './gestures.js';

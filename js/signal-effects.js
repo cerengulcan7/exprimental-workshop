@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import {RectAreaLightUniformsLib} from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 import {outerRoutes} from './outer-routes.js';
 
@@ -85,18 +84,25 @@ function routeAtmosphere(path){
   for(let i=0;i<layers;i++){
     const level=(i+.5)/layers;
     const veil=new THREE.ShaderMaterial({
+      blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
       uniforms:{maskTex:{value:mask.texture},bounds:{value:mask.bounds},mist,routeSun:attention,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      vertexShader:`uniform float mist,level;varying vec2 site;varying float viewSlope;
-        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+3.4*mist);vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
+      vertexShader:`uniform float mist,level,routeSun;varying vec2 site;varying float viewSlope;
+        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+max(3.4*mist,1.35*routeSun));vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
       fragmentShader:`uniform float mist,level,routeSun;uniform sampler2D maskTex;uniform vec4 bounds;varying vec2 site;varying float viewSlope;
         void main(){
           float edge=smoothstep(.46,.96,texture2D(maskTex,(site-bounds.xy)/bounds.zw).r);
           float falloff=exp(-1.6*level)*(1.-smoothstep(.72,1.,level));
-          float density=.092*mist*falloff*edge/max(.50,viewSlope);
-          vec3 vapor=mix(vec3(.75,.78,.77),vec3(.91,.86,.70),.12*routeSun);
-          gl_FragColor=vec4(vapor,1.-exp(-density));
+          float column=falloff*edge/max(.50,viewSlope);
+          float fogAlpha=1.-exp(-.092*mist*column);
+          float glowAlpha=1.-exp(-.118*routeSun*column);
+          float emission=1.18*glowAlpha;
+          // Integrate emitted gold and scattered fog independently in the same slice.
+          vec3 vapor=vec3(.75,.78,.77);
+          vec3 gold=vec3(1.,.74,.18);
+          gl_FragColor=vec4(vapor,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          gl_FragColor=vec4(gl_FragColor.rgb*fogAlpha*(1.-glowAlpha)+gold*emission, fogAlpha+(1.-fogAlpha)*glowAlpha);
         }`
     });
     const layer=new THREE.Mesh(path.geometry,veil);
@@ -105,64 +111,16 @@ function routeAtmosphere(path){
   return state=>{
     attention.value=state?.[0]??0;
     mist.value=state ? (1-state[2])**1.35 : 0;
-    haze.visible=mist.value>.003;
+    haze.visible=mist.value>.003 || attention.value>.003;
   };
 }
 
-function createCourtLighting(root) {
-  RectAreaLightUniformsLib.init();
-  const lamps=[];
-  // Pair each broad emitter with a depth camera. Three's stock area lights have no shadow map.
-  const centers=[[-24,15],[-20,-17],[23,-16],[25,14]];
-  for(const [i,[x,z]] of centers.entries()){
-    // Use surveyed outer-walk vertices so each source follows its own court's ground height.
-    const ring=outerRoutes[i], k=(18+i*25)*9;
-    const foot=new THREE.Vector3(ring[k],ring[k+1],ring[k+2]);
-    const inward=new THREE.Vector3(x-foot.x,0,z-foot.z).normalize();
-    const target=new THREE.Object3D();
-    target.position.copy(foot).addScaledVector(inward,5.4);target.position.y+=.05;
-    const lamp=new THREE.RectAreaLight(0xffce47,5,5.6,.85);
-    lamp.position.copy(foot);lamp.position.y+=1.1;
-    lamp.lookAt(target.position);
-    const depth=new THREE.SpotLight(0xffffff,0,72,Math.PI*.40,1);
-    depth.position.copy(lamp.position);
-    depth.target=target;
-    depth.castShadow=true;
-    depth.shadow.mapSize.set(512,512);
-    depth.shadow.bias=-.00055;
-    depth.shadow.normalBias=.075;
-    depth.shadow.camera.near=.6;
-    root.add(target,lamp,depth);
-    lamps.push(lamp);
-  }
-  const chunk=THREE.ShaderChunk.lights_fragment_begin.replace(
-    'rectAreaLight = rectAreaLights[ i ];',
-    `rectAreaLight = rectAreaLights[ i ];
-    #if defined(USE_SHADOWMAP) && NUM_SPOT_LIGHT_SHADOWS == 4 && NUM_RECT_AREA_LIGHTS == 4
-      if(receiveShadow){
-        SpotLightShadow s = spotLightShadows[ i ];
-        rectAreaLight.color *= getShadow(spotShadowMap[ i ],s.shadowMapSize,s.shadowIntensity,s.shadowBias,s.shadowRadius,vSpotLightCoord[ i ]);
-      }
-    #endif`
-  );
-  const materials=new Set();
+function configureShadows(root){
   root.traverse(mesh=>{
     if(!mesh.isMesh || !mesh.material.isMeshStandardMaterial)return;
     mesh.receiveShadow=true;
     mesh.castShadow=!['ground','02 - Pale mineral paths'].includes(mesh.material.name) && mesh.name!=='Outer court promenades';
-    materials.add(mesh.material);
   });
-  for(const mat of materials){
-    mat.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',chunk);
-    };
-    mat.customProgramCacheKey=()=>'esas-court-light';
-    mat.needsUpdate=true;
-  }
-  return state=>{
-    const a=state?.[0]??0;
-    for(const lamp of lamps)lamp.intensity=5+54*a;
-  };
 }
 
 export function createSignalEffects(root){
@@ -215,10 +173,9 @@ export function createSignalEffects(root){
   }
   const routes=path?[routeAtmosphere(path),routeAtmosphere(addOuterRoutes(root,path))]:[];
   const vine=petals.length?createVine(root,base,stemMaterial):null;
-  const lighting=createCourtLighting(root);
+  configureShadows(root);
   const transform=new THREE.Matrix4();
   return state=>{
-    lighting(state);
     for(const update of routes)update(state);
     const m=state?.[1]??0;
     const grow=THREE.MathUtils.smoothstep(m,0,.78);
