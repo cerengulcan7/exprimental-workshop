@@ -77,16 +77,7 @@ function routeMask(geometry){
 
 function routeAtmosphere(path){
   const mask=routeMask(path.geometry);
-  const attention={value:0}, mist={value:0};
-  // Diffuse skylight falls predominantly on the upward-facing stone.
-  path.material.onBeforeCompile=shader=>{
-    shader.uniforms.skyAttention=attention;
-    shader.fragmentShader='uniform float skyAttention;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-      float skyFacing=clamp(dot(geometryNormal,normalize(mat3(viewMatrix)*vec3(0.,1.,0.))),0.,1.);
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.58,.49,.34)*skyAttention*(.35+.65*skyFacing);`);
-  };
-  path.material.customProgramCacheKey=()=>'esas-soft-skylight';
-  path.material.needsUpdate=true;
+  const mist={value:0};
   const haze=new THREE.Group();
   path.add(haze);
   const layers=24;
@@ -94,32 +85,28 @@ function routeAtmosphere(path){
     const level=(i+.5)/layers;
     const veil=new THREE.ShaderMaterial({
       blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
-      uniforms:{maskTex:{value:mask.texture},bounds:{value:mask.bounds},mist,routeSun:attention,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      vertexShader:`uniform float mist,level,routeSun;varying vec2 site;varying float viewSlope;
-        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+max(3.4*mist,1.8*routeSun));vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
-      fragmentShader:`uniform float mist,level,routeSun;uniform sampler2D maskTex;uniform vec4 bounds;varying vec2 site;varying float viewSlope;
+      uniforms:{maskTex:{value:mask.texture},bounds:{value:mask.bounds},mist,level:{value:level}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+      vertexShader:`uniform float mist,level;varying vec2 site;varying float viewSlope;
+        void main(){site=position.xz;vec3 p=position;p.y+=.02+level*(.24+3.4*mist);vec4 mv=modelViewMatrix*vec4(p,1.);vec3 up=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));vec3 eyeDir=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);viewSlope=abs(dot(eyeDir,up));gl_Position=projectionMatrix*mv;}`,
+      fragmentShader:`uniform float mist,level;uniform sampler2D maskTex;uniform vec4 bounds;varying vec2 site;varying float viewSlope;
         void main(){
           float edge=smoothstep(.46,.96,texture2D(maskTex,(site-bounds.xy)/bounds.zw).r);
           float falloff=exp(-1.6*level)*(1.-smoothstep(.72,1.,level));
           float column=falloff*edge/max(.50,viewSlope);
           float fogAlpha=1.-exp(-.092*mist*column);
-          // A faint warm scattering, normalized across the layers and viewing angles.
-          float glowAlpha=1.-exp(-.012*routeSun*edge*(1.-smoothstep(.3,1.,level))/max(.85,viewSlope));
           vec3 vapor=vec3(.75,.78,.77);
-          vec3 gold=vec3(.99,.94,.81);
           gl_FragColor=vec4(vapor,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          gl_FragColor=vec4(gl_FragColor.rgb*fogAlpha*(1.-glowAlpha)+gold*glowAlpha, fogAlpha+(1.-fogAlpha)*glowAlpha);
+          gl_FragColor=vec4(gl_FragColor.rgb*fogAlpha,fogAlpha);
         }`
     });
     const layer=new THREE.Mesh(path.geometry,veil);
     layer.renderOrder=i+1;haze.add(layer);
   }
   return state=>{
-    attention.value=state?.[0]??0;
     mist.value=state ? (1-state[2])**1.35 : 0;
-    haze.visible=mist.value>.003 || attention.value>.003;
+    haze.visible=mist.value>.003;
   };
 }
 

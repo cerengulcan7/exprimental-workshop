@@ -31,6 +31,36 @@ export function createArchitecturalScene(scene){
  sun.shadow.normalBias=.07;
  sun.shadow.bias=-.00035;
  scene.add(sky,sun);
+ const sunrise=new THREE.Color(0xffaa70), midday=new THREE.Color(0xfff2d5);
+ const duskTop=new THREE.Color(0x384866), dayTop=new THREE.Color(0x83b4d8);
+ const duskHorizon=new THREE.Color(0xba8578), dayHorizon=new THREE.Color(0xe2e5dc);
+ const skyUniforms={solar:{value:new THREE.Vector3()},topColor:{value:new THREE.Color()},
+   horizonColor:{value:new THREE.Color()},sunColor:{value:new THREE.Color()}};
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(320,48,24),new THREE.ShaderMaterial({
+   uniforms:skyUniforms,side:THREE.BackSide,depthWrite:false,depthTest:false,
+   vertexShader:`varying vec3 direction;
+     void main(){direction=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
+   fragmentShader:`varying vec3 direction;uniform vec3 solar,topColor,horizonColor,sunColor;
+     void main(){vec3 d=normalize(direction);float s=max(dot(d,solar),0.);
+       vec3 sky=mix(horizonColor,topColor,pow(clamp(d.y,0.,1.),.55));
+       float disk=smoothstep(.99991,.99996,s);
+       gl_FragColor=vec4(sky+sunColor*(.27*pow(s,26.)+.42*pow(s,320.)+4.*disk),1.);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
+     }`
+ }));
+ dome.frustumCulled=false;dome.renderOrder=-1000;scene.add(dome);
+ function setDaylight(value){
+   const a=value??.55, elevation=THREE.MathUtils.degToRad(9+44*a), azimuth=THREE.MathUtils.degToRad(-103+34*a);
+   const dir=skyUniforms.solar.value.set(Math.cos(azimuth)*Math.cos(elevation),Math.sin(elevation),Math.sin(azimuth)*Math.cos(elevation));
+   sun.position.copy(dir).multiplyScalar(100);
+   sun.color.copy(sunrise).lerp(midday,a);sun.intensity=.52+2.25*a;
+   sky.color.copy(duskTop).lerp(dayHorizon,a);sky.intensity=.72+.58*a;
+   skyUniforms.topColor.value.copy(duskTop).lerp(dayTop,a);
+   skyUniforms.horizonColor.value.copy(duskHorizon).lerp(dayHorizon,a);
+   skyUniforms.sunColor.value.copy(sun.color);
+ }
+ setDaylight(null);
  const probe=new THREE.Raycaster();
  let terrain=null,lastX=Infinity,lastZ=Infinity,height=0;
  function groundHeight(x,z){
@@ -50,6 +80,6 @@ export function createArchitecturalScene(scene){
   root.scale.setScalar(units==='miniature'?70:1);
   scene.add(root);root.updateMatrixWorld(true);terrain=root.getObjectByName('ground')||null;group.visible=false;loaded.push(root);return root;
  }
- function dispose(){scene.remove(sky,sun);for(const root of loaded){scene.remove(root);root.traverse(o=>{o.geometry?.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}});}group.traverse(o=>{o.geometry?.dispose();});Object.values(materials).forEach(m=>m.dispose());scene.remove(group);}
- return {loadArchitecturalModel,groundHeight,dispose};
+ function dispose(){scene.remove(sky,sun,dome);dome.geometry.dispose();dome.material.dispose();sun.shadow.dispose();for(const root of loaded){scene.remove(root);root.traverse(o=>{o.geometry?.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}});}group.traverse(o=>{o.geometry?.dispose();});Object.values(materials).forEach(m=>m.dispose());scene.remove(group);}
+ return {loadArchitecturalModel,groundHeight,setDaylight,dispose};
 }

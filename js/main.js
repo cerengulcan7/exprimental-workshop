@@ -1,6 +1,6 @@
 import {createViews} from './views.js?v=clear1';
 import {connectScentPanel} from './scent-walls.js?v=courts1';
-import {connectRecording} from './recording.js?v=sky1';
+import {connectRecording} from './recording.js?v=solar1';
 let tickRecording;
 import * as THREE from 'three';
 import {GestureEngine,ACTIONS} from './gestures.js';
@@ -8,7 +8,7 @@ import {XRHandTracker} from './hand-tracking.js?v=hands2';
 import {Locomotion} from './locomotion.js';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
-import {createArchitecturalScene} from './scene.js?v=courts1';
+import {createArchitecturalScene} from './scene.js?v=solar1';
 import {XRHUD} from './xr-hud.js';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
@@ -130,5 +130,5 @@ if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location
   views.attach(root);
   toast('Model loaded.');
   if(url.pathname===new URL('./assets/esas.glb',document.baseURI).pathname)
-    connectScentPanel(root).then(setDrive=>connectRecording(root,scene,setDrive)).then(tick=>{tickRecording=tick;}).catch(error=>toast(error.message));
+    connectScentPanel(root).then(setDrive=>connectRecording(root,environment.setDaylight,setDrive)).then(tick=>{tickRecording=tick;}).catch(error=>toast(error.message));
  }).catch(e=>toast('Model failed: '+e.message));}catch(e){toast('Invalid model: '+e.message);}}

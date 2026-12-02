@@ -1,12 +1,12 @@
-import {createSignalEffects} from './signal-effects.js?v=sky1';
+import {createSignalEffects} from './signal-effects.js?v=solar1';
 const channels = [
-  ['Attention', '#f4c67e', 'Yol ışığı'],
+  ['Attention', '#f4c67e', 'Güneş yüksekliği'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
   ['Calm', '#9ddbc1', 'Yol sisinin dağılması'],
   ['Arousal', '#ffa27b', 'Duvar yüksekliği']
 ];
 
-export async function connectRecording(root, scene, setDrive) {
+export async function connectRecording(root, setDaylight, setDrive) {
   const response = await fetch(new URL('../assets/scent-session.json', import.meta.url));
   if (!response.ok) throw new Error('Koku kaydı yüklenemedi.');
   const rows = await response.json();
@@ -56,7 +56,7 @@ export async function connectRecording(root, scene, setDrive) {
     seek.setAttribute('aria-valuetext',t+' saniye');
     labels.forEach((label,i)=>{label.textContent=channels[i][0]+' '+(row[1]?row[i+2].toFixed(1):'—');});
     get('rec-note').textContent=!row[1]?'Sinyal boşluğu · son geçerli sahne korunuyor.':
-      'Attention → yollarda yumuşak gün ışığı · Meditation → sap ve yapraklar · Calm → yol sisinin dağılması · Arousal → duvarlar';
+      'Attention → gündüz / akşam · Meditation → sap ve yapraklar · Calm → yol sisinin dağılması · Arousal → duvarlar';
     state=held ? signals[k] : null;
   }
   function pose(t){
@@ -70,6 +70,7 @@ export async function connectRecording(root, scene, setDrive) {
       visual=mixed;
     }
     setDrive(visual ? 2*visual[3]-1 : 0);
+    setDaylight(visual?.[0]);
     draw(visual);
   }
   function playLabel(){get('rec-play').textContent=running?'Duraklat':active&&second<end?'Devam et':'Kaydı oynat';}
