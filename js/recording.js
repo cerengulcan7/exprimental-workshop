@@ -1,4 +1,4 @@
-import {createSignalEffects} from './signal-effects.js?v=glow1';
+import {createSignalEffects} from './signal-effects.js?v=sky1';
 const channels = [
   ['Attention', '#f4c67e', 'Yol ışığı'],
   ['Meditation', '#f4a9c9', 'Lilyum açıklığı'],
@@ -56,7 +56,7 @@ export async function connectRecording(root, scene, setDrive) {
     seek.setAttribute('aria-valuetext',t+' saniye');
     labels.forEach((label,i)=>{label.textContent=channels[i][0]+' '+(row[1]?row[i+2].toFixed(1):'—');});
     get('rec-note').textContent=!row[1]?'Sinyal boşluğu · son geçerli sahne korunuyor.':
-      'Attention → yollarda altın parıltı · Meditation → sap ve yapraklar · Calm → yol sisinin dağılması · Arousal → duvarlar';
+      'Attention → yollarda yumuşak gün ışığı · Meditation → sap ve yapraklar · Calm → yol sisinin dağılması · Arousal → duvarlar';
     state=held ? signals[k] : null;
   }
   function pose(t){
