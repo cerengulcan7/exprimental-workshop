@@ -31,9 +31,9 @@ export function createArchitecturalScene(scene){
  sun.shadow.normalBias=.07;
  sun.shadow.bias=-.00035;
  scene.add(sky,sun);
- const sunrise=new THREE.Color(0xffaa70), midday=new THREE.Color(0xffdb9d);
- const duskTop=new THREE.Color(0x243551), dayTop=new THREE.Color(0x83b4d8);
- const duskHorizon=new THREE.Color(0x775d69), dayHorizon=new THREE.Color(0xe2e5dc);
+ const sunrise=new THREE.Color(0xffaa70), midday=new THREE.Color(0xffc478);
+ const duskTop=new THREE.Color(0x191737), dayTop=new THREE.Color(0x83b4d8);
+ const duskHorizon=new THREE.Color(0x453455), dayHorizon=new THREE.Color(0xe2e5dc);
  const eveningFill=new THREE.Color(0xe3ded9), dayFill=new THREE.Color(0xfff5e3);
  const skyUniforms={solar:{value:new THREE.Vector3()},topColor:{value:new THREE.Color()},
    horizonColor:{value:new THREE.Color()},sunColor:{value:new THREE.Color()}};
@@ -55,7 +55,7 @@ export function createArchitecturalScene(scene){
    const a=value??.55, elevation=THREE.MathUtils.degToRad(9+44*a), azimuth=THREE.MathUtils.degToRad(-103+34*a);
    const dir=skyUniforms.solar.value.set(Math.cos(azimuth)*Math.cos(elevation),Math.sin(elevation),Math.sin(azimuth)*Math.cos(elevation));
    sun.position.copy(dir).multiplyScalar(100);
-   sun.color.copy(sunrise).lerp(midday,a);sun.intensity=.86+1.91*a;
+   sun.color.copy(sunrise).lerp(midday,a);sun.intensity=.86+3.10*a;
    sky.color.copy(eveningFill).lerp(dayFill,a);sky.intensity=1.48+.12*a;
    skyUniforms.topColor.value.copy(duskTop).lerp(dayTop,a);
    skyUniforms.horizonColor.value.copy(duskHorizon).lerp(dayHorizon,a);

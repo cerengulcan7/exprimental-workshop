@@ -8,7 +8,7 @@ import {XRHandTracker} from './hand-tracking.js?v=hands2';
 import {Locomotion} from './locomotion.js';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
-import {createArchitecturalScene} from './scene.js?v=dusk2';
+import {createArchitecturalScene} from './scene.js?v=violet1';
 import {XRHUD} from './xr-hud.js';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
