@@ -9,7 +9,7 @@ import {Locomotion} from './locomotion.js';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
 import {createArchitecturalScene} from './scene.js?v=navy2';
-import {XRHUD} from './xr-hud.js';
+import {ImmersiveUI} from './immersive-ui.js';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
 const buttons={vr:$('enter-vr'),start:$('start-camera'),stop:$('stop-camera'),reset:$('reset-position')};
@@ -26,7 +26,7 @@ renderer.xr.enabled=true;renderer.xr.setFoveation(1);renderer.xr.setFramebufferS
 $('scene').appendChild(renderer.domElement);
 const views=createViews();
 const environment=createArchitecturalScene(scene);
-const hud=new XRHUD(scene),gestures=new GestureEngine(),xrHands=new XRHandTracker();
+const hud=new ImmersiveUI(rig,()=>xrManager.exit().catch(e=>toast(e.message))),gestures=new GestureEngine(),xrHands=new XRHandTracker();
 const locomotion=new Locomotion(rig,camera,{startX:0,startZ:8});
 let gestureState=gestures.snapshot,desktopHands=[],needsXRRecenter=false,xrStartAt=0,xrHandsWarningShown=false,lastFrameMs=0,lastDebugMs=0,fpsSmoothed=60,toastTimer=0;
 const floorProbe=new THREE.Vector3();
@@ -50,7 +50,7 @@ const xrManager=new XRSessionManager(renderer,{
   if(session.enabledFeatures&&!Array.from(session.enabledFeatures).includes('hand-tracking')){toast('Hand-tracking permission is unavailable. Enable hand tracking in Quest settings.',11000);xrHandsWarningShown=true;}
  },
  onEnd:()=>{
-  hud.setVisible(false);xrHands.reset();gestures.reset();gestureState=gestures.snapshot;needsXRRecenter=false;
+  hud.reset();xrHands.reset();gestures.reset();gestureState=gestures.snapshot;needsXRRecenter=false;
   locomotion.setLocalReferenceFallback(false);locomotion.reset();
   camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);camera.fov=72;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   buttons.vr.textContent='◉ ENTER VR';buttons.vr.disabled=false;buttons.start.disabled=false;buttons.stop.disabled=true;
@@ -93,8 +93,8 @@ function refreshDebug(now,metrics){
  status.tracking.textContent=isXR?(xrHands.seenValidPose?gestureState.handCount+' hand(s) tracked':xrHands.seenHandSource?'Seeking joints':'Awaiting hands'):(desktop.active?desktopHands.length+' hand(s) tracked':desktop.starting?'Initializing…':'Off');
  status.hand.textContent=gestureState.handLabel;status.pinch.textContent=gestureState.pinch;
  status.action.textContent=gestureState.action===ACTIONS.NONE?'STOPPED':gestureState.action.toUpperCase().replace('-',' ');
- status.walk.textContent=metrics.walk.toFixed(2)+' m/s';status.rotation.textContent=THREE.MathUtils.radToDeg(metrics.rotation).toFixed(1)+' �/s';
- status.fps.textContent=String(Math.round(fpsSmoothed));status.reference.textContent=isXR?xrManager.referenceType:'Desktop � 1.60 m';
+ status.walk.textContent=metrics.walk.toFixed(2)+' m/s';status.rotation.textContent=THREE.MathUtils.radToDeg(metrics.rotation).toFixed(1)+' °/s';
+ status.fps.textContent=String(Math.round(fpsSmoothed));status.reference.textContent=isXR?xrManager.referenceType:'Desktop · 1.60 m';
 }
 function animate(now,xrFrame){
  const dt=lastFrameMs?Math.min(.05,Math.max(0,(now-lastFrameMs)/1000)):0;lastFrameMs=now;
@@ -113,11 +113,14 @@ function animate(now,xrFrame){
   else{action=desktopKeyboardAction();if(!desktop.starting)gestureState=gestures.reset();}
  }
  if(!inXR){rig.updateMatrixWorld(true);camera.getWorldDirection(viewDirection);}
+ if(inXR&&pose){
+  if(hud.update(xrFrame,xrManager.getReferenceSpace(),pose,dt,locomotion.localReferenceY,action===ACTIONS.WALK))action=ACTIONS.NONE;
+ }else if(hud.root.visible)hud.reset();
  const metrics=locomotion.update(views.active ? ACTIONS.NONE : action,dt,pose,inXR?null:viewDirection);
  const head=pose?.transform?.position;
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
- rig.position.y=locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
- if(inXR&&pose)hud.update(pose,rig,action,gestureState.handCount);else hud.setVisible(false);
+ rig.position.y=hud.height+locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
+ 
  tickRecording?.(now);refreshDebug(now,metrics);views.render(renderer,scene,camera);
 }
 renderer.setAnimationLoop(animate);
