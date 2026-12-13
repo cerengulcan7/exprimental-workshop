@@ -107,7 +107,7 @@ function drawing(panel){
    bounds.getCenter(center);
   },
   render(renderer,scene,mode,value,now,open){
-   board.visible=mode!=='free'&&!bounds.isEmpty()&&!open;
+   board.visible=['axon','plan','section'].includes(mode)&&!bounds.isEmpty()&&!open;
    if(!board.visible)return;
    const key=mode+value;
    if(key===previous&&now-last<100)return;
@@ -150,14 +150,14 @@ export class ImmersiveUI{
   this.reset();
  }
  reset(){
-  this.root.visible=false;this.height=0;this.open=false;this.mode="free";this.menu=false;this.speed=0;this.zoom=100;this.cut=50;this.lock=false;
+  this.root.visible=false;this.height=0;this.open=false;this.mode="walk";this.menu=false;this.speed=0;this.zoom=100;this.cut=50;this.lock=false;
   this.flightTime=0;this.flight=false;this.key=null;this.cool=0;this.trigger=false;
  }
  controls(){
-  const modes={free:'Free',axon:'Aksonometri',plan:'Plan',section:'Kesit'};
+  const modes={walk:'Walk',fly:'Fly',axon:'Aksonometri',plan:'Plan',section:'Kesit'};
   const items=[['exit',890,32,90,76,'×'],['toggle',42,32,130,76,this.open?'− EEG':'+ EEG']];
   if(this.menu){
-   Object.entries(modes).forEach(([id,name],i)=>items.push([id,185+i*173,32,164,76,name]));
+   Object.entries(modes).forEach(([id,name],i)=>items.push([id,185+i*139,32,132,76,name]));
   }else items.push(['menu',185,32,214,76,modes[this.mode]+' ▾']);
   if(!this.open&&['axon','section'].includes(this.mode)){
    const zoom=this.mode==='axon';
@@ -174,7 +174,7 @@ export class ImmersiveUI{
   if(id==='exit')this.exit();
   if(id==='toggle'){this.open=!this.open;this.menu=false;}
   if(id==='menu')this.menu=!this.menu;
-  if(['free','axon','plan','section'].includes(id)){
+  if(['walk','fly','axon','plan','section'].includes(id)){
    this.mode=id;this.menu=false;this.open=false;this.speed=0;
   }
   if(id==='less'||id==='more'){
@@ -214,7 +214,7 @@ export class ImmersiveUI{
     if(!points)continue;
     wrists[Number(source.handedness==='right')]=points[0];
     const d=points[4].distanceTo(points[14]);
-    if(this.mode==="free"&&d<(this.flight ? .037:.026)&&[9,19,24].every(i=>points[4].distanceTo(points[i])>d+.005))pinch=true;
+    if(this.mode==="fly"&&d<(this.flight ? .037:.026)&&[9,19,24].every(i=>points[4].distanceTo(points[i])>d+.005))pinch=true;
     const p=points[9].clone().sub(head).applyQuaternion(inv);
     if(p.z<-.31&&!pinch)test(p,p.z<=-.438);
    }else if(source.gamepad){
@@ -231,15 +231,15 @@ export class ImmersiveUI{
   if(hit&&!this.lock){this.activate(...hit);this.cool=.32;}
   this.lock=!!hit;
   this.cool=Math.max(0,this.cool-dt);
-  this.flightTime=pinch&&!hit?this.flightTime+dt:0;
+  this.flightTime=this.mode==='fly'&&pinch&&!hit?this.flightTime+dt:0;
   this.flight=this.flightTime>.15;
-  const free=this.mode==='free';
+  const moving=this.mode==='walk'||this.mode==='fly';
   this.speed=T.MathUtils.damp(this.speed,this.flight?2.6:-1.85,5,dt);
-  this.height=free?T.MathUtils.clamp(this.height+dt*this.speed,0,20):this.height;
-  if(this.height===0||this.height===20)this.speed=0;
-  this.step(head,q,-localY,free&&walking&&!near&&!pinch,dt,wrists,this.height,fresh);
+  if(moving)this.height=Math.max(0,this.height+dt*this.speed);
+  if(this.height===0)this.speed=0;
+  this.step(head,q,-localY,moving&&walking&&!near&&!pinch,dt,wrists,this.height,fresh);
   this.draw(cursor);
-  return !free||near||pinch||this.cool>0;
+  return !moving||near||pinch||this.cool>0;
  }
  draw(cursor){
   const ready=!$('recording').hidden;
@@ -274,9 +274,9 @@ export class ImmersiveUI{
    if(id==='seek')continue;
    const over=cursor&&cursor[0]>=x&&cursor[0]<=x+w&&cursor[1]>=y&&cursor[1]<=y+h;
    box(x,y,w,h,over?'#238679':id==='exit'?'#a93749':id==='play'?'#186962':'#203c50');
-   label(s,x+w/2,y+h/2,id==='exit'?54:id==='axon'?21:26);
+   label(s,x+w/2,y+h/2,id==='exit'?54:id==='axon'?18:26);
   }
-  if(this.mode==='free'&&this.height>0&&!this.menu){
+  if((this.mode==='fly'||this.mode==='walk')&&this.height>0&&!this.menu){
    box(428,40,320,58,'#132c40');label((this.flight?'Uçuş':'İniş')+'  ·  '+this.height.toFixed(1)+' m',588,69);
   }
   if(cursor){c.beginPath();c.arc(...cursor,12,0,Math.PI*2);c.fillStyle='#ffd894';c.fill();}
