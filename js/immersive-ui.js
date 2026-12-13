@@ -134,8 +134,33 @@ function drawing(panel){
   dispose(){target.dispose();}
  };
 }
+// Test the fold and thumb position in hand-local coordinates for either hand.
+function handSign(p,held){
+ const width=p[6].distanceTo(p[21]);
+ const curled=[6,11,16,21].every(i=>{
+  const first=p[i+1].clone().sub(p[i]).normalize();
+  const last=p[i+3].clone().sub(p[i+1]).normalize();
+  return first.dot(last)<.18 && p[i+3].distanceTo(p[0])<p[i+1].distanceTo(p[0]);
+ });
+ if(curled&&width>.035){
+  const across=p[11].clone().sub(p[6]).normalize();
+  const joint=p[6].clone().lerp(p[11],.5);
+  const fold=p[7].clone().lerp(p[12],.5).sub(joint);
+  const outside=across.clone().cross(fold).normalize();
+  if(outside.dot(p[9].clone().sub(joint))>0)outside.negate();
+  const tip=p[4].clone().sub(joint);
+  const extension=p[4].clone().sub(p[3]).normalize();
+  // Require the thumb to project through the index-middle gap, not across the fist.
+  if(Math.abs(tip.dot(across))<width*.19 && tip.dot(outside)>width*.105 &&
+     extension.dot(outside)>.38 && tip.length()<width*1.05 && tip.dot(fold)>0)return 'quit';
+  return 'down';
+ }
+ const d=p[4].distanceTo(p[14]);
+ return d<(held ? .037:.026)&&[9,19,24].every(i=>p[4].distanceTo(p[i])>d+.005)?'up':'';
+}
 export class ImmersiveUI{
- constructor(rig,exit){
+ constructor(rig,exit,quit=exit){
+  this.quit=quit;
   this.exit=exit;
   this.root=new T.Group();rig.add(this.root);
   this.hands=[avatarHand(this.root),avatarHand(this.root)];
@@ -151,7 +176,7 @@ export class ImmersiveUI{
  }
  reset(){
   this.root.visible=false;this.height=0;this.open=false;this.mode="walk";this.menu=false;this.speed=0;this.zoom=100;this.cut=50;this.lock=false;
-  this.flightTime=0;this.flight=false;this.key=null;this.cool=0;this.trigger=false;
+  this.quitTime=0;this.quitHand=null;this.quitting=false;this.fistTime=0;this.down=false;this.flightTime=0;this.flight=false;this.key=null;this.cool=0;this.trigger=false;
  }
  controls(){
   const modes={walk:'Walk',fly:'Fly',axon:'Aksonometri',plan:'Plan',section:'Kesit'};
@@ -200,7 +225,7 @@ export class ImmersiveUI{
   const inv=q.clone().invert();
   this.panel.position.set(0,0,-.45).applyQuaternion(q).add(head);this.panel.quaternion.copy(q);
   const items=this.controls();
-  let hit,near=false,pinch=false,cursor,pressed=false;
+  let hit,near=false,pinch=false,fist=false,quitHand=null,cursor,pressed=false;
   const test=(p,touch)=>{
    const x=512+p.x*1600,y=384-p.y*1600;
    const button=items.find(([,a,b,w,h])=>x>=a&&x<=a+w&&y>=b&&y<=b+h);
@@ -213,8 +238,10 @@ export class ImmersiveUI{
     const points=this.hands[Number(source.handedness==='right')].update(frame,ref,source.hand);
     if(!points)continue;
     wrists[Number(source.handedness==='right')]=points[0];
-    const d=points[4].distanceTo(points[14]);
-    if(this.mode==="fly"&&d<(this.flight ? .037:.026)&&[9,19,24].every(i=>points[4].distanceTo(points[i])>d+.005))pinch=true;
+    const sign=handSign(points,this.flight);
+    if(sign==='quit'){quitHand=source.handedness;continue;}
+    if(sign==='down'){fist=true;continue;}
+    if(this.mode==='fly'&&sign==='up'){pinch=true;continue;}
     const p=points[9].clone().sub(head).applyQuaternion(inv);
     if(p.z<-.31&&!pinch)test(p,p.z<=-.438);
    }else if(source.gamepad){
@@ -228,23 +255,36 @@ export class ImmersiveUI{
    }
   }
   this.trigger=pressed;
+  if(quitHand!==this.quitHand||!quitHand)this.quitTime=0;
+  this.quitHand=quitHand;
+  if(quitHand){
+   hit=null;pinch=false;fist=false;
+   this.quitTime+=dt;
+   if(this.quitTime>=2&&!this.quitting){
+    this.quitting=true;
+    Promise.resolve(this.quit()).catch(()=>{this.quitting=false;this.quitTime=0;});
+   }
+  }
   if(hit&&!this.lock){this.activate(...hit);this.cool=.32;}
   this.lock=!!hit;
   this.cool=Math.max(0,this.cool-dt);
-  this.flightTime=this.mode==='fly'&&pinch&&!hit?this.flightTime+dt:0;
+  this.flightTime=this.mode==='fly'&&pinch&&!fist&&!hit?this.flightTime+dt:0;
   this.flight=this.flightTime>.15;
   const moving=this.mode==='walk'||this.mode==='fly';
-  this.speed=T.MathUtils.damp(this.speed,this.flight?2.6:-1.85,5,dt);
+  this.fistTime=this.mode==='fly'&&fist&&!pinch&&!hit?this.fistTime+dt:0;
+  this.down=this.mode==='walk'||this.fistTime>.16;
+  const target=quitHand?0:this.flight?2.6:this.down?-1.85:0;
+  this.speed=target?T.MathUtils.damp(this.speed,target,5,dt):0;
   if(moving)this.height=Math.max(0,this.height+dt*this.speed);
   if(this.height===0)this.speed=0;
-  this.step(head,q,-localY,moving&&walking&&!near&&!pinch,dt,wrists,this.height,fresh);
+  this.step(head,q,-localY,moving&&walking&&!near&&!pinch&&!fist&&!quitHand,dt,wrists,this.height,fresh);
   this.draw(cursor);
-  return !moving||near||pinch||this.cool>0;
+  return !moving||!!quitHand||fist||near||pinch||this.cool>0;
  }
  draw(cursor){
   const ready=!$('recording').hidden;
   const items=this.controls();
-  const key=JSON.stringify([items,ready,$('rec-time').textContent,this.flight,Math.round(this.height*10),cursor?.map(n=>Math.round(n/5))]);
+  const key=JSON.stringify([items,ready,this.down,Math.ceil(this.quitTime*10),$('rec-time').textContent,this.flight,Math.round(this.height*10),cursor?.map(n=>Math.round(n/5))]);
   if(key===this.key)return;
   this.key=key;
   const c=this.ctx;
@@ -277,7 +317,12 @@ export class ImmersiveUI{
    label(s,x+w/2,y+h/2,id==='exit'?54:id==='axon'?18:26);
   }
   if((this.mode==='fly'||this.mode==='walk')&&this.height>0&&!this.menu){
-   box(428,40,320,58,'#132c40');label((this.flight?'Uçuş':'İniş')+'  ·  '+this.height.toFixed(1)+' m',588,69);
+   box(428,40,320,58,'#132c40');label((this.flight?'Uçuş':this.down?'İniş':'Sabit')+'  ·  '+this.height.toFixed(1)+' m',588,69);
+  }
+  if(this.quitTime>0){
+   box(180,200,664,100,'#892a49');
+   label('Program kapanıyor  ·  '+Math.max(0,2-this.quitTime).toFixed(1)+' sn',512,232);
+   label('İptal etmek için elini aç',512,271,23);
   }
   if(cursor){c.beginPath();c.arc(...cursor,12,0,Math.PI*2);c.fillStyle='#ffd894';c.fill();}
   this.map.needsUpdate=true;
