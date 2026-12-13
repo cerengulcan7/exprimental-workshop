@@ -137,23 +137,24 @@ function drawing(panel){
 // Test the fold and thumb position in hand-local coordinates for either hand.
 function handSign(p,held){
  const width=p[6].distanceTo(p[21]);
- const curled=[6,11,16,21].every(i=>{
+ if(width<.035)return '';
+ const curls=[6,11,16,21].map(i=>{
   const first=p[i+1].clone().sub(p[i]).normalize();
   const last=p[i+3].clone().sub(p[i+1]).normalize();
-  return first.dot(last)<.18 && p[i+3].distanceTo(p[0])<p[i+1].distanceTo(p[0]);
+  const bend=first.dot(last);
+  const reach=p[i+3].distanceTo(p[0])-p[i+1].distanceTo(p[0]);
+  if(bend<.25&&reach<.08*width)return -1;
+  return bend>.65&&reach>.26*width?1:0;
  });
- if(curled&&width>.035){
-  const across=p[11].clone().sub(p[6]).normalize();
-  const joint=p[6].clone().lerp(p[11],.5);
-  const fold=p[7].clone().lerp(p[12],.5).sub(joint);
-  const outside=across.clone().cross(fold).normalize();
-  if(outside.dot(p[9].clone().sub(joint))>0)outside.negate();
-  const tip=p[4].clone().sub(joint);
-  const extension=p[4].clone().sub(p[3]).normalize();
-  // Require the thumb to project through the index-middle gap, not across the fist.
-  if(Math.abs(tip.dot(across))<width*.19 && tip.dot(outside)>width*.105 &&
-     extension.dot(outside)>.38 && tip.length()<width*1.05 && tip.dot(fold)>0)return 'quit';
-  return 'down';
+ const [index,middle,ring,pinky]=curls;
+ const thumbOut=p[4].distanceTo(p[6])>.58*width && p[4].distanceTo(p[14])>.48*width;
+ if(index===1&&pinky===1&&middle===-1&&ring===-1)return thumbOut?'quit':'';
+ if(curls.every(c=>c===-1)){
+  const center=p[6].clone().lerp(p[21],.5);
+  const normal=p[21].clone().sub(p[6]).cross(center.clone().sub(p[0])).normalize();
+  if(normal.dot(p[9].clone().sub(center))<0)normal.negate();
+  const offset=p[4].clone().sub(center);
+  return offset.dot(normal)>-.14*width&&offset.length()<1.15*width?'down':'';
  }
  const d=p[4].distanceTo(p[14]);
  return d<(held ? .037:.026)&&[9,19,24].every(i=>p[4].distanceTo(p[i])>d+.005)?'up':'';
@@ -175,8 +176,8 @@ export class ImmersiveUI{
   this.reset();
  }
  reset(){
-  this.root.visible=false;this.height=0;this.open=false;this.mode="walk";this.menu=false;this.speed=0;this.zoom=100;this.cut=50;this.lock=false;
-  this.quitTime=0;this.quitHand=null;this.quitting=false;this.fistTime=0;this.down=false;this.flightTime=0;this.flight=false;this.key=null;this.cool=0;this.trigger=false;
+  this.root.visible=false;this.ground=null;this.height=0;this.open=false;this.mode="walk";this.menu=false;this.speed=0;this.zoom=100;this.cut=50;this.lock=false;
+  this.landHint=0;this.quitTime=0;this.quitHand=null;this.quitting=false;this.fistTime=0;this.down=false;this.flightTime=0;this.flight=false;this.key=null;this.cool=0;this.trigger=false;
  }
  controls(){
   const modes={walk:'Walk',fly:'Fly',axon:'Aksonometri',plan:'Plan',section:'Kesit'};
@@ -200,6 +201,7 @@ export class ImmersiveUI{
   if(id==='toggle'){this.open=!this.open;this.menu=false;}
   if(id==='menu')this.menu=!this.menu;
   if(['walk','fly','axon','plan','section'].includes(id)){
+   if(id==='walk'&&this.height>0){this.menu=false;this.landHint=2;return;}
    this.mode=id;this.menu=false;this.open=false;this.speed=0;
   }
   if(id==='less'||id==='more'){
@@ -267,12 +269,13 @@ export class ImmersiveUI{
   }
   if(hit&&!this.lock){this.activate(...hit);this.cool=.32;}
   this.lock=!!hit;
+  this.landHint=Math.max(0,this.landHint-dt);
   this.cool=Math.max(0,this.cool-dt);
   this.flightTime=this.mode==='fly'&&pinch&&!fist&&!hit?this.flightTime+dt:0;
   this.flight=this.flightTime>.15;
   const moving=this.mode==='walk'||this.mode==='fly';
-  this.fistTime=this.mode==='fly'&&fist&&!pinch&&!hit?this.fistTime+dt:0;
-  this.down=this.mode==='walk'||this.fistTime>.16;
+  this.fistTime=moving&&this.height>0&&fist&&!pinch&&!hit?this.fistTime+dt:0;
+  this.down=this.fistTime>.16;
   const target=quitHand?0:this.flight?2.6:this.down?-1.85:0;
   this.speed=target?T.MathUtils.damp(this.speed,target,5,dt):0;
   if(moving)this.height=Math.max(0,this.height+dt*this.speed);
@@ -281,10 +284,18 @@ export class ImmersiveUI{
   this.draw(cursor);
   return !moving||!!quitHand||fist||near||pinch||this.cool>0;
  }
+ // Keep world altitude fixed over changing terrain until touchdown.
+ floorLevel(ground){
+  if(this.height>0&&this.ground!==null){
+   this.height=Math.max(0,this.ground+this.height-ground);
+  }
+  this.ground=ground;
+  return ground+this.height;
+ }
  draw(cursor){
   const ready=!$('recording').hidden;
   const items=this.controls();
-  const key=JSON.stringify([items,ready,this.down,Math.ceil(this.quitTime*10),$('rec-time').textContent,this.flight,Math.round(this.height*10),cursor?.map(n=>Math.round(n/5))]);
+  const key=JSON.stringify([this.landHint>0,items,ready,this.down,Math.ceil(this.quitTime*10),$('rec-time').textContent,this.flight,Math.round(this.height*10),cursor?.map(n=>Math.round(n/5))]);
   if(key===this.key)return;
   this.key=key;
   const c=this.ctx;
@@ -319,10 +330,13 @@ export class ImmersiveUI{
   if((this.mode==='fly'||this.mode==='walk')&&this.height>0&&!this.menu){
    box(428,40,320,58,'#132c40');label((this.flight?'Uçuş':this.down?'İniş':'Sabit')+'  ·  '+this.height.toFixed(1)+' m',588,69);
   }
+  if(this.landHint>0&&this.height>0&&!this.quitTime){
+   box(175,178,674,70,'#132c40');label('Walk için önce yumrukla yere in',512,213);
+  }
   if(this.quitTime>0){
    box(180,200,664,100,'#892a49');
    label('Program kapanıyor  ·  '+Math.max(0,2-this.quitTime).toFixed(1)+' sn',512,232);
-   label('İptal etmek için elini aç',512,271,23);
+   label('İptal etmek için işareti bırak',512,271,23);
   }
   if(cursor){c.beginPath();c.arc(...cursor,12,0,Math.PI*2);c.fillStyle='#ffd894';c.fill();}
   this.map.needsUpdate=true;
