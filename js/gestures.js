@@ -8,7 +8,8 @@ export class GestureEngine{
  reset(){this.active={action:ACTIONS.NONE,handId:null,handLabel:'—',pinch:'—'};return this.snapshot={...this.active,handCount:0,tracking:false,ratios:null};}
  update(hands=[]){
   const valid=hands.map(h=>({...h,ratios:getNormalizedPinches(h.joints)})).filter(h=>h.ratios&&h.id!=null);
-  if(this.active.action!==ACTIONS.NONE){const held=valid.find(h=>h.id===this.active.handId);if(held&&held.ratios[this.active.action]<this.releaseThreshold)return this.publish(this.active,valid,held.ratios);}
+  if(this.active.action!==ACTIONS.NONE){const held=valid.find(h=>h.id===this.active.handId);if(held&&held.ratios[this.active.action]<this.releaseThreshold&&
+    !patterns.some(({action})=>held.ratios[action]<this.pressThreshold&&held.ratios[action]+this.ambiguityMargin<held.ratios[this.active.action]))return this.publish(this.active,valid,held.ratios);}
   const candidates=[];
   for(const hand of valid){
    const near=patterns.map(g=>({...g,ratio:hand.ratios[g.action],hand})).filter(g=>Number.isFinite(g.ratio)&&g.ratio<this.pressThreshold).sort((a,b)=>a.ratio-b.ratio);
