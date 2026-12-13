@@ -12,8 +12,8 @@ function link(m,a,b,r){
 }
 function avatarHand(root){
  const g=new T.Group();root.add(g);
- const bones=Array.from({length:24},()=>part(g,0x9ddbc1));
- const palm=part(g,0x457985),tip=part(g,0xffcb83);
+ const bones=Array.from({length:24},()=>part(g,0xff9ec9));
+ const palm=part(g,0xf05c9c),tip=part(g,0xffcce4);
  return {g,update(frame,ref,hand){
   const points=[];
   for(const space of hand.values()){
@@ -38,25 +38,100 @@ function avatarHand(root){
   return points;
  }};
 }
-function legs(root){
+function avatar(root){
  const body=new T.Group();root.add(body);
- const pairs=[-1,1].map(side=>({side,upper:part(body,0x304c61),lower:part(body,0x426479),shoe:part(body,0x83c9b8)}));
- let phase=0,stride=0,last;
- return (head,q,floor,walking,dt)=>{
+ const rose=0xf05c9c,light=0xffa2ce,berry=0xce397c;
+ const hips=part(body,berry),chest=part(body,rose),waist=part(body,rose);
+ const pairs=[-1,1].map(side=>({side,upper:part(body,rose),lower:part(body,berry),shoe:part(body,light),
+  arm:part(body,rose),forearm:part(body,light),shoulder:part(body,rose),wrist:new V(),bend:new V()}));
+ let phase=0,stride=0,last,air=0;
+ return (head,q,floor,walking,dt,wrists,height,fresh)=>{
   const dir=new V(0,0,-1).applyQuaternion(q);
   body.position.set(head.x,floor,head.z);
-  if(Math.hypot(dir.x,dir.z)>.18)body.rotation.y=Math.atan2(-dir.x,-dir.z);
-  const distance=last?last.distanceTo(body.position):0;last=body.position.clone();
-  stride=T.MathUtils.damp(stride,walking||distance>dt*.18?1:0,12,dt);
+  const yaw=Math.atan2(-dir.x,-dir.z);
+  const delta=yaw-body.rotation.y;
+  if(fresh||Math.hypot(dir.x,dir.z)>.22)
+   body.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(fresh?1:1-Math.exp(-7*dt));
+  const distance=!fresh&&last?last.distanceTo(body.position):0;last=body.position.clone();
+  const damp=T.MathUtils.damp;
+  air=damp(air,Math.min(1,height*2),5,dt);
+  stride=damp(stride,walking||distance>dt*.22?1:0,9,dt);
   phase+=dt*8*stride;
-  const h=T.MathUtils.clamp((head.y-floor)*.53,.36,1.12);
-  for(const {side,upper,lower,shoe} of pairs){
-   const x=side*.112,z=-Math.sin(phase)*side*.19*stride;
-   const lift=Math.max(0,Math.cos(phase)*side)*.082*stride;
-   const ankle=new V(x,.104+lift,z),knee=new V(x,h*.54+lift,z*.5-.065-Math.max(0,.78-h)*.45);
-   link(upper,new V(x,h,.07),knee,.087);link(lower,knee,ankle,.064);
-   shoe.scale.set(.064,.057,.14);shoe.position.set(x,.058+lift,z-.059);shoe.rotation.y=-side*.1;
-  }
+  const size=T.MathUtils.clamp(head.y-floor,.55,2.1);
+  const sway=Math.sin(phase)*stride*(1-air);
+  const h=size*.53+.012*sway*sway;
+  const top=Math.max(h+.04,size-.21);
+  const length=top-h;
+  hips.position.set(.018*sway,h,.089);hips.scale.set(.185,.144,.119);
+  waist.position.set(.012*sway,h+.29*length,.093);waist.scale.set(.154,length*.36+.052,.106);
+  chest.position.set(0,h+.69*length,.094);chest.scale.set(.2,length*.35+.03,.128);
+  const inverse=body.quaternion.clone().invert();
+  pairs.forEach(({side,upper,lower,shoe,arm,forearm,shoulder,wrist,bend},i)=>{
+   const x=side*.105,z=-sway*side*.18+air*(.21+.05*side);
+   const lift=Math.max(0,Math.cos(phase)*side)*.08*stride*(1-air)+air*(.12+.045*side);
+   const ankle=new V(x,.104+lift,z),knee=new V(x,h*.54+lift,z*.5-.065-Math.max(0,.78-h)*.45-air*.1);
+   link(upper,new V(x+.018*sway,h,.079),knee,.092);link(lower,knee,ankle,.067);
+   shoe.scale.set(.064,.057,.14);shoe.position.set(x,.058+lift,z-.059);shoe.rotation.set(-air*.55,-side*.1,0);
+   const start=shoulder.position.set(side*.19,top-.055,.084);
+   shoulder.scale.setScalar(.075);
+   const tracked=wrists[i];
+   if(tracked)wrist.copy(tracked).sub(body.position).applyQuaternion(inverse);
+   else{
+    const rest=new V(side*.265,start.y-.53,.035+side*.16*sway);
+    wrist.lerp(rest,fresh?1:1-Math.exp(-7*dt));
+   }
+   // Choose an outward, downward elbow pole perpendicular to the shoulder-wrist line.
+   const axis=wrist.clone().sub(start),reach=axis.length();axis.normalize();
+   const pole=new V(side*.55,-1,.46);
+   pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+   const target=start.clone().lerp(wrist,.51).addScaledVector(pole,Math.sqrt(Math.max(.001,.31**2-reach**2/4)));
+   bend.lerp(target,fresh?1:1-Math.exp(-18*dt));
+   link(arm,start,bend,.062);link(forearm,bend,wrist,.048);
+  });
+ };
+}
+
+function drawing(panel){
+ const camera=new T.OrthographicCamera(),bounds=new T.Box3(),center=new V();
+ const target=new T.WebGLRenderTarget(1200,600);
+ const board=new T.Mesh(new T.PlaneGeometry(.58,.29),new T.MeshBasicMaterial({
+  map:target.texture,transparent:true,depthTest:false,depthWrite:false
+ }));
+ board.visible=false;board.renderOrder=998;panel.add(board);
+ let last=-Infinity,previous='';
+ return {
+  attach(model){
+   bounds.setFromObject(model);
+   if(bounds.isEmpty())return;
+   bounds.max.y+=Math.max(1,(bounds.max.y-bounds.min.y)*.35);
+   bounds.getCenter(center);
+  },
+  render(renderer,scene,mode,value,now,open){
+   board.visible=mode!=='free'&&!bounds.isEmpty()&&!open;
+   if(!board.visible)return;
+   const key=mode+value;
+   if(key===previous&&now-last<100)return;
+   previous=key;last=now;
+   const direction=mode==='plan'?new V(0,1,0):mode==='section'?new V(0,0,1):new V(1,1,1).normalize();
+   const distance=bounds.getSize(new V()).length()*1.3;
+   camera.position.copy(center).addScaledVector(direction,distance);
+   camera.up.set(0,mode==='plan'?0:1,mode==='plan'?-1:0);
+   camera.lookAt(center);camera.updateMatrixWorld();
+   const span=bounds.clone().applyMatrix4(camera.matrixWorldInverse).getSize(new V());
+   const half=Math.max(span.x/4,span.y/2)*1.08/(mode==='axon'?value/100:1);
+   camera.left=-2*half;camera.right=2*half;camera.top=half;camera.bottom=-half;
+   camera.near=mode==='section'?camera.position.z-T.MathUtils.lerp(bounds.min.z,bounds.max.z,value/100):.01;
+   camera.far=distance*2.5;camera.updateProjectionMatrix();
+   const old=renderer.getRenderTarget(),xr=renderer.xr.enabled,rig=panel.parent.parent;
+   const visible=rig.visible;
+   try{
+    rig.visible=false;renderer.xr.enabled=false;
+    renderer.setRenderTarget(target);renderer.render(scene,camera);
+   }finally{
+    renderer.setRenderTarget(old);renderer.xr.enabled=xr;rig.visible=visible;
+   }
+  },
+  dispose(){target.dispose();}
  };
 }
 export class ImmersiveUI{
@@ -64,21 +139,31 @@ export class ImmersiveUI{
   this.exit=exit;
   this.root=new T.Group();rig.add(this.root);
   this.hands=[avatarHand(this.root),avatarHand(this.root)];
-  this.step=legs(this.root);
+  this.step=avatar(this.root);
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=768;
   this.ctx=canvas.getContext('2d');
   this.map=new T.CanvasTexture(canvas);this.map.colorSpace=T.SRGBColorSpace;
   this.map.generateMipmaps=false;this.map.minFilter=T.LinearFilter;
   this.panel=new T.Mesh(new T.PlaneGeometry(.64,.48),new T.MeshBasicMaterial({map:this.map,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
   this.panel.renderOrder=999;this.root.add(this.panel);
+  this.drawing=drawing(this.panel);
   this.reset();
  }
  reset(){
-  this.root.visible=false;this.height=0;this.open=true;this.lock=false;
+  this.root.visible=false;this.height=0;this.open=false;this.mode="free";this.menu=false;this.speed=0;this.zoom=100;this.cut=50;this.lock=false;
   this.flightTime=0;this.flight=false;this.key=null;this.cool=0;this.trigger=false;
  }
  controls(){
-  const items=[['exit',864,64,100,84,'×'],['toggle',60,64,220,84,this.open?'−  EEG':'+  EEG']];
+  const modes={free:'Free',axon:'Aksonometri',plan:'Plan',section:'Kesit'};
+  const items=[['exit',890,32,90,76,'×'],['toggle',42,32,130,76,this.open?'− EEG':'+ EEG']];
+  if(this.menu){
+   Object.entries(modes).forEach(([id,name],i)=>items.push([id,185+i*173,32,164,76,name]));
+  }else items.push(['menu',185,32,214,76,modes[this.mode]+' ▾']);
+  if(!this.open&&['axon','section'].includes(this.mode)){
+   const zoom=this.mode==='axon';
+   items.push(['less',269,641,96,78,'−'],['more',659,641,96,78,'+'],
+    ['value',378,641,268,78,(zoom?'Ölçek  ':'Kesit  ')+(zoom?this.zoom:this.cut)+'%']);
+  }
   if(this.open&&!$('recording').hidden)items.push(
    ['play',90,615,265,76,$('rec-play').textContent],['reset',368,615,204,76,'Sıfırla'],
    ['range',585,615,349,76,$('rec-range').value==='ours'?'60–90 sn':'Tüm oturum'],
@@ -87,8 +172,20 @@ export class ImmersiveUI{
  }
  activate(id,x){
   if(id==='exit')this.exit();
-  if(id==='toggle')this.open=!this.open;
-  if(id==='play'||id==='reset')$('rec-'+id).click();
+  if(id==='toggle'){this.open=!this.open;this.menu=false;}
+  if(id==='menu')this.menu=!this.menu;
+  if(['free','axon','plan','section'].includes(id)){
+   this.mode=id;this.menu=false;this.open=false;this.speed=0;
+  }
+  if(id==='less'||id==='more'){
+   const step=id==='more'?10:-10;
+   if(this.mode==='axon')this.zoom=T.MathUtils.clamp(this.zoom+step,50,300);
+   else this.cut=T.MathUtils.clamp(this.cut+step,1,99);
+  }
+  if(id==='play'||id==='reset'){
+   $('rec-'+id).click();
+   if(id==='play'&&$('rec-play').textContent==='Duraklat')this.open=false;
+  }
   if(id==='range'){
    const r=$('rec-range');r.value=r.value==='ours'?'all':'ours';r.dispatchEvent(new Event('change'));
   }
@@ -97,6 +194,7 @@ export class ImmersiveUI{
   }
  }
  update(frame,ref,pose,dt,localY,walking){
+  const fresh=!this.root.visible,wrists=[];
   this.root.visible=true;
   const head=new V().copy(pose.transform.position),q=new T.Quaternion().copy(pose.transform.orientation);
   const inv=q.clone().invert();
@@ -114,8 +212,9 @@ export class ImmersiveUI{
    if(source.hand){
     const points=this.hands[Number(source.handedness==='right')].update(frame,ref,source.hand);
     if(!points)continue;
+    wrists[Number(source.handedness==='right')]=points[0];
     const d=points[4].distanceTo(points[14]);
-    if(d<(this.flight ? .037:.026)&&[9,19,24].every(i=>points[4].distanceTo(points[i])>d+.005))pinch=true;
+    if(this.mode==="free"&&d<(this.flight ? .037:.026)&&[9,19,24].every(i=>points[4].distanceTo(points[i])>d+.005))pinch=true;
     const p=points[9].clone().sub(head).applyQuaternion(inv);
     if(p.z<-.31&&!pinch)test(p,p.z<=-.438);
    }else if(source.gamepad){
@@ -134,10 +233,13 @@ export class ImmersiveUI{
   this.cool=Math.max(0,this.cool-dt);
   this.flightTime=pinch&&!hit?this.flightTime+dt:0;
   this.flight=this.flightTime>.15;
-  this.height=T.MathUtils.clamp(this.height+dt*(this.flight ? .85:-.68),0,6);
-  this.step(head,q,-localY,walking&&!near&&!pinch,dt);
+  const free=this.mode==='free';
+  this.speed=T.MathUtils.damp(this.speed,this.flight?2.6:-1.85,5,dt);
+  this.height=free?T.MathUtils.clamp(this.height+dt*this.speed,0,20):this.height;
+  if(this.height===0||this.height===20)this.speed=0;
+  this.step(head,q,-localY,free&&walking&&!near&&!pinch,dt,wrists,this.height,fresh);
   this.draw(cursor);
-  return near||pinch||this.cool>0;
+  return !free||near||pinch||this.cool>0;
  }
  draw(cursor){
   const ready=!$('recording').hidden;
@@ -166,19 +268,19 @@ export class ImmersiveUI{
     }
     c.fillStyle='white';c.fillRect(+$('rec-cursor').getAttribute('x1'),0,2,52);c.restore();
    }else label('Kayıt verisi bekleniyor',512,545);
-   label('İşaret parmağınla dokun   ·   Uçuş için baş ve orta parmağını birleştir',512,720,23,'#b6d6dd');
+   label('Oynatma başlayınca panel kapanır   ·   Açmak için + EEG',512,720,23,'#b6d6dd');
   }
   for(const [id,x,y,w,h,s] of items){
    if(id==='seek')continue;
    const over=cursor&&cursor[0]>=x&&cursor[0]<=x+w&&cursor[1]>=y&&cursor[1]<=y+h;
    box(x,y,w,h,over?'#238679':id==='exit'?'#a93749':id==='play'?'#186962':'#203c50');
-   label(s,x+w/2,y+h/2,id==='exit'?60:29);
+   label(s,x+w/2,y+h/2,id==='exit'?54:id==='axon'?21:26);
   }
-  if(this.height>0){
-   box(347,77,330,58,'#132c40');label((this.flight?'Uçuş':'İniş')+'  ·  '+this.height.toFixed(1)+' m',512,106);
+  if(this.mode==='free'&&this.height>0&&!this.menu){
+   box(428,40,320,58,'#132c40');label((this.flight?'Uçuş':'İniş')+'  ·  '+this.height.toFixed(1)+' m',588,69);
   }
   if(cursor){c.beginPath();c.arc(...cursor,12,0,Math.PI*2);c.fillStyle='#ffd894';c.fill();}
   this.map.needsUpdate=true;
  }
- dispose(){this.root.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});this.map.dispose();}
+ dispose(){this.drawing.dispose();this.root.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});this.map.dispose();}
 }
