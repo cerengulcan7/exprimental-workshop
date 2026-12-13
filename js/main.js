@@ -3,13 +3,13 @@ import {connectScentPanel} from './scent-walls.js?v=courts1';
 import {connectRecording} from './recording.js?v=dusk2';
 let tickRecording;
 import * as THREE from 'three';
-import {GestureEngine,ACTIONS} from './gestures.js';
+import {GestureEngine,ACTIONS} from './gestures.js?v=webfly3';
 import {XRHandTracker} from './hand-tracking.js?v=hands2';
-import {Locomotion} from './locomotion.js';
+import {Locomotion} from './locomotion.js?v=webfly3';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
 import {createArchitecturalScene} from './scene.js?v=navy2';
-import {ImmersiveUI} from './immersive-ui.js?v=handsquit2';
+import {ImmersiveUI} from './immersive-ui.js?v=webfly3';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
 const buttons={vr:$('enter-vr'),start:$('start-camera'),stop:$('stop-camera'),reset:$('reset-position')};
@@ -135,10 +135,10 @@ function animate(now,xrFrame){
   if(!xrManager.session)hud.reset();
   else{hud.root.visible=false;hud.quitTime=0;hud.speed=0;hud.flightTime=0;hud.fistTime=0;}
  }
- const metrics=locomotion.update(views.active ? ACTIONS.NONE : action,dt,pose,inXR?null:viewDirection);
+ const metrics=locomotion.update(views.active ? ACTIONS.NONE : action,dt,pose,inXR?null:viewDirection,inXR&&hud.mode==="fly");
  const head=pose?.transform?.position;
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
- rig.position.y=hud.height+locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
+ if(!xrManager.session||pose)rig.position.y=locomotion.localReferenceY+hud.floorLevel(environment.groundHeight(floorProbe.x,floorProbe.z));
  
  // Increase the far plane in steps to avoid changing XR depth settings every frame.
  const far=200*Math.max(1,Math.ceil((hud.height+100)/200));
