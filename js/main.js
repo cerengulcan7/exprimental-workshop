@@ -9,7 +9,7 @@ import {Locomotion} from './locomotion.js';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
 import {createArchitecturalScene} from './scene.js?v=navy2';
-import {ImmersiveUI} from './immersive-ui.js?v=pink20';
+import {ImmersiveUI} from './immersive-ui.js?v=walkfly1';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
 const buttons={vr:$('enter-vr'),start:$('start-camera'),stop:$('stop-camera'),reset:$('reset-position')};
@@ -121,6 +121,9 @@ function animate(now,xrFrame){
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
  rig.position.y=hud.height+locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
  
+ // Increase the far plane in steps to avoid changing XR depth settings every frame.
+ const far=200*Math.max(1,Math.ceil((hud.height+100)/200));
+ if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
  tickRecording?.(now);refreshDebug(now,metrics);if(inXR&&pose)hud.drawing.render(renderer,scene,hud.mode,hud.mode==='axon'?hud.zoom:hud.cut,now,hud.open);
  views.render(renderer,scene,camera);
 }
