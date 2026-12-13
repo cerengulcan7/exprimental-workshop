@@ -9,7 +9,7 @@ import {Locomotion} from './locomotion.js';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
 import {createArchitecturalScene} from './scene.js?v=navy2';
-import {ImmersiveUI} from './immersive-ui.js';
+import {ImmersiveUI} from './immersive-ui.js?v=pink20';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
 const buttons={vr:$('enter-vr'),start:$('start-camera'),stop:$('stop-camera'),reset:$('reset-position')};
@@ -121,7 +121,8 @@ function animate(now,xrFrame){
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
  rig.position.y=hud.height+locomotion.localReferenceY+environment.groundHeight(floorProbe.x,floorProbe.z);
  
- tickRecording?.(now);refreshDebug(now,metrics);views.render(renderer,scene,camera);
+ tickRecording?.(now);refreshDebug(now,metrics);if(inXR&&pose)hud.drawing.render(renderer,scene,hud.mode,hud.mode==='axon'?hud.zoom:hud.cut,now,hud.open);
+ views.render(renderer,scene,camera);
 }
 renderer.setAnimationLoop(animate);
 function resize(){if(!xrManager.session){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}}
@@ -130,7 +131,7 @@ window.addEventListener('pagehide',()=>{desktop.stop();if(xrManager.session)xrMa
 (async()=>{const ok=await xrManager.supported();buttons.vr.disabled=!ok;$('support-text').textContent=ok?'Immersive VR available. Enter VR in Quest Browser. Webcam works on desktop.':'Immersive VR unavailable here. Desktop webcam tracking is supported.';})();
 const params=new URLSearchParams(location.search),model=params.get('model')??'./assets/esas.glb';
 if(model){try{const url=new URL(model,document.baseURI);if(url.origin!==location.origin)throw new Error('Model must be hosted on same origin.');environment.loadArchitecturalModel(url.href,{units:params.get('units')==='miniature'?'miniature':'real'}).then(root=>{
-  views.attach(root);
+  views.attach(root);hud.drawing.attach(root);
   toast('Model loaded.');
   if(url.pathname===new URL('./assets/esas.glb',document.baseURI).pathname)
     connectScentPanel(root).then(setDrive=>connectRecording(root,environment.setDaylight,setDrive)).then(tick=>{tickRecording=tick;}).catch(error=>toast(error.message));
