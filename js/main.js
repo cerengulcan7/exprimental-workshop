@@ -9,7 +9,7 @@ import {Locomotion} from './locomotion.js';
 import {DesktopHandTracker} from './desktop-hands.js?v=hands2';
 import {XRSessionManager} from './xr-manager.js';
 import {createArchitecturalScene} from './scene.js?v=navy2';
-import {ImmersiveUI} from './immersive-ui.js?v=walkfly1';
+import {ImmersiveUI} from './immersive-ui.js?v=handsquit2';
 const $=id=>document.getElementById(id);
 const status={xr:$('debug-xr'),tracking:$('debug-tracking'),hand:$('debug-hand'),pinch:$('debug-pinch'),action:$('debug-action'),walk:$('debug-walk'),rotation:$('debug-rotation'),fps:$('debug-fps'),reference:$('debug-reference')};
 const buttons={vr:$('enter-vr'),start:$('start-camera'),stop:$('stop-camera'),reset:$('reset-position')};
@@ -26,7 +26,7 @@ renderer.xr.enabled=true;renderer.xr.setFoveation(1);renderer.xr.setFramebufferS
 $('scene').appendChild(renderer.domElement);
 const views=createViews();
 const environment=createArchitecturalScene(scene);
-const hud=new ImmersiveUI(rig,()=>xrManager.exit().catch(e=>toast(e.message))),gestures=new GestureEngine(),xrHands=new XRHandTracker();
+const hud=new ImmersiveUI(rig,()=>xrManager.exit().catch(e=>toast(e.message)),closeExperience),gestures=new GestureEngine(),xrHands=new XRHandTracker();
 const locomotion=new Locomotion(rig,camera,{startX:0,startZ:8});
 let gestureState=gestures.snapshot,desktopHands=[],needsXRRecenter=false,xrStartAt=0,xrHandsWarningShown=false,lastFrameMs=0,lastDebugMs=0,fpsSmoothed=60,toastTimer=0;
 const floorProbe=new THREE.Vector3();
@@ -96,6 +96,22 @@ function refreshDebug(now,metrics){
  status.walk.textContent=metrics.walk.toFixed(2)+' m/s';status.rotation.textContent=THREE.MathUtils.radToDeg(metrics.rotation).toFixed(1)+' °/s';
  status.fps.textContent=String(Math.round(fpsSmoothed));status.reference.textContent=isXR?xrManager.referenceType:'Desktop · 1.60 m';
 }
+async function closeExperience(){
+ try{await xrManager.exit();}
+ catch(error){toast('VR kapatılamadı: '+error.message);throw error;}
+ renderer.setAnimationLoop(null);
+ desktop.stop();
+ if($('rec-play').textContent==='Duraklat')$('rec-play').click();
+ window.close();
+ // A browser can keep manually opened tabs alive. Leave the app stopped in that case.
+ const screen=document.createElement('div');
+ screen.style.cssText='position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;gap:20px;text-align:center;background:#10212e;color:#ffbddb;font:600 22px system-ui';
+ screen.textContent='LUMIND kapatıldı';
+ const restart=document.createElement('button');
+ restart.textContent='Yeniden aç';restart.onclick=()=>location.reload();
+ screen.append(restart);
+ document.body.replaceChildren(screen);
+}
 function animate(now,xrFrame){
  const dt=lastFrameMs?Math.min(.05,Math.max(0,(now-lastFrameMs)/1000)):0;lastFrameMs=now;
  if(dt>0)fpsSmoothed=.94*fpsSmoothed+.06/dt;
@@ -115,7 +131,10 @@ function animate(now,xrFrame){
  if(!inXR){rig.updateMatrixWorld(true);camera.getWorldDirection(viewDirection);}
  if(inXR&&pose){
   if(hud.update(xrFrame,xrManager.getReferenceSpace(),pose,dt,locomotion.localReferenceY,action===ACTIONS.WALK))action=ACTIONS.NONE;
- }else if(hud.root.visible)hud.reset();
+ }else if(hud.root.visible){
+  if(!xrManager.session)hud.reset();
+  else{hud.root.visible=false;hud.quitTime=0;hud.speed=0;hud.flightTime=0;hud.fistTime=0;}
+ }
  const metrics=locomotion.update(views.active ? ACTIONS.NONE : action,dt,pose,inXR?null:viewDirection);
  const head=pose?.transform?.position;
  floorProbe.set(head?.x??0,0,head?.z??0).applyQuaternion(rig.quaternion).add(rig.position);
